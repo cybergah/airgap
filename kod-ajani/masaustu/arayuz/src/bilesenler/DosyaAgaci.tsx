@@ -102,7 +102,7 @@ export function DosyaAgaci({ dosyalar, kesildi, seciliYol, ac, ekle, yenile }: O
           value={sorgu}
           onChange={(e) => setSorgu(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Escape") setSorgu("");
+            if (e.key === "Escape" && sorgu) { e.preventDefault(); setSorgu(""); } // Esc burada ajani durdurmasin
             if (e.key === "Enter" && bulunan[0]) ac(bulunan[0]);
           }}
           placeholder={t("dosyaAra")}

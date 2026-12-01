@@ -30,6 +30,28 @@ export type Oge =
 
 const KAYIT = /^[0-9a-f]{40}$/;
 
+/** "Yeniden dene" icin son ajan yaniti ve onu isteyen kullanici mesaji. Son yanittan sonra yeni bir kullanici
+ *  mesaji varsa (yeni tur basladi) ya da mesajin geri donus kaydi yoksa yeniden denenemez: null. */
+export function sonYanit(ogeler: Oge[]): { ajanN: number; kullanici: Extract<Oge, { k: "kullanici" }> } | null {
+  let i = ogeler.length - 1;
+  while (i >= 0 && ogeler[i].k !== "ajan") {
+    if (ogeler[i].k === "kullanici") return null;
+    i--;
+  }
+  if (i < 0) return null;
+  const ajanN = ogeler[i].n;
+  for (let j = i - 1; j >= 0; j--) {
+    const x = ogeler[j];
+    if (x.k === "kullanici") return x.nokta ? { ajanN, kullanici: x } : null;
+  }
+  return null;
+}
+
+/** O turda dosya degisti ve geri alinmadi mi (yeniden denemeden once uyarmak icin). */
+export function turDosyaDegistirdi(ogeler: Oge[], nokta: string): boolean {
+  return ogeler.some((x) => x.k === "geri" && x.tip === "tur" && x.nokta === nokta && !x.bitti);
+}
+
 /** Dosya satirinin su anki durumu (hic dokunulmadiysa kartin kendi kaydi). */
 export function tekilDurum(o: Extract<Oge, { k: "geri" }>, yol: string): TekilDurum {
   return o.tekil?.[yol] ?? { sonraki: o.nokta, ters: false };

@@ -100,6 +100,32 @@ const METINLER = {
   kapat: ["Kapat", "Close"],
   yeniSohbetSoru: ["Ajan çalışıyor. Durdurup yeni sohbet başlatayım mı?", "The agent is working. Stop it and start a new chat?"],
   durdurBaslat: ["Durdur ve başlat", "Stop and start"],
+  // birden cok sohbet
+  sohbetler: ["Sohbetler", "Chats"],
+  adsizSohbet: ["Adsız sohbet", "Untitled chat"],
+  sohbetAdi: ["Sohbet adı", "Chat name"],
+  yenidenAdlandir: ["Yeniden adlandır", "Rename"],
+  sohbetiSil: ["Sohbeti sil", "Delete chat"],
+  sohbetSilBaslik: ["Sohbet silinsin mi?", "Delete this chat?"],
+  sohbetSilAyrinti: [
+    "“{ad}” sohbeti ve ajanın bu sohbetteki hafızası silinir; geri getirilemez. Proje dosyalarına dokunulmaz.",
+    "The chat “{ad}” and the agent's memory of it are deleted; this cannot be undone. Project files are not touched.",
+  ],
+  sil: ["Sil", "Delete"],
+  // mesaj eylemleri
+  yenidenDene: ["Yeniden dene", "Retry"],
+  yenidenDeneBaslik: ["Yanıt yeniden istensin mi?", "Ask for a new reply?"],
+  yenidenDeneAyrinti: [
+    "Bu turdaki dosya değişiklikleri geri alınır (yedeği alınır), son yanıt silinir ve aynı mesaj yeniden gönderilir.",
+    "This turn's file changes are undone (a backup is kept), the last reply is removed and the same message is sent again.",
+  ],
+  duzenle: ["Düzenle ve yeniden gönder", "Edit and resend"],
+  duzenleBaslik: ["Bu mesaj düzenlensin mi?", "Edit this message?"],
+  mesajKopyala: ["Mesajı kopyala", "Copy message"],
+  // kisayollar (ipuclarinda)
+  yeniSohbetIpucu: ["Yeni sohbet (Ctrl+N)", "New chat (Ctrl+N)"],
+  durdurIpucu: ["Durdur (Esc)", "Stop (Esc)"],
+  kenarIpucu: ["Kenar çubuğu (Ctrl+B)", "Sidebar (Ctrl+B)"],
   gezgindeGoster: ["Gezgin'de göster", "Show in Explorer"],
   // dosya agaci ve goruntuleyici
   dosyalarBaslik: ["Dosyalar", "Files"],
@@ -182,6 +208,10 @@ export function cevir(dil: Dil, anahtar: Anahtar, degerler: Record<string, strin
 }
 
 export const DilBaglami = createContext<Dil>("en");
+
+export function useDil(): Dil {
+  return useContext(DilBaglami);
+}
 
 export function useT() {
   const dil = useContext(DilBaglami);

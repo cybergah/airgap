@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
 import clsx from "clsx";
 import {
-  AlertTriangle, Brain, Check, ChevronRight, CircleAlert, FileCode2, FileDiff, FilePen, FileSearch, FolderSearch, FolderTree, History,
-  Paperclip, Redo2, RotateCcw, Search, ShieldCheck, SquareTerminal, Undo2, X,
+  AlertTriangle, Brain, Check, ChevronRight, CircleAlert, Copy, FileCode2, FileDiff, FilePen, FileSearch, FolderSearch, FolderTree,
+  History, Paperclip, Pencil, Redo2, RefreshCw, RotateCcw, Search, ShieldCheck, SquareTerminal, Undo2, X,
 } from "lucide-react";
-import { tekilDurum, type Oge, type Onay, type OnayDurumu } from "../durum";
+import { sonYanit, tekilDurum, type Oge, type Onay, type OnayDurumu } from "../durum";
 import { useT, type Anahtar } from "../dil";
 import { Markdown } from "./Markdown";
 import { Fark } from "./Fark";
@@ -18,7 +18,55 @@ export type Eylemler = {
   dosyaGeriAl: (nokta: string, yol: string) => void; // tek dosya: kayda dondur (ya da guvenlik kaydiyla yeniden uygula)
   noktayaDon: (o: Extract<Oge, { k: "kullanici" }>) => void;
   incele: (nokta: string, son: string) => void;
+  duzenle: (o: Extract<Oge, { k: "kullanici" }>) => void; // mesaja geri donup kutuda duzenletir
+  yenidenDene: (o: Extract<Oge, { k: "kullanici" }>) => void; // son yaniti silip ayni mesaji yeniden gonderir
 };
+
+/** Yalniz simgeli kopyala (kullanici mesajinin yaninda). */
+function KopyaSimgesi({ metin, etiket }: { metin: string; etiket: string }) {
+  const t = useT();
+  const [oldu, setOldu] = useState(false);
+  return (
+    <button
+      type="button"
+      title={oldu ? t("kopyalandi") : etiket}
+      aria-label={etiket}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(metin);
+          setOldu(true);
+          setTimeout(() => setOldu(false), 1400);
+        } catch { /* pano kapali */ }
+      }}
+      className="flex shrink-0 items-center rounded-md p-1.5 text-soluk transition hover:bg-yuzey hover:text-vurgu"
+    >
+      {oldu ? <Check size={13} /> : <Copy size={13} />}
+    </button>
+  );
+}
+
+/** Panoya kopyalar; kisa sure "Kopyalandi" gosterir. */
+function KopyalaDugmesi({ metin, etiket }: { metin: string; etiket: string }) {
+  const t = useT();
+  const [oldu, setOldu] = useState(false);
+  return (
+    <button
+      type="button"
+      title={oldu ? t("kopyalandi") : etiket}
+      aria-label={etiket}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(metin);
+          setOldu(true);
+          setTimeout(() => setOldu(false), 1400);
+        } catch { /* pano kapali */ }
+      }}
+      className="flex items-center gap-1 rounded-md px-1.5 py-1 font-mono text-[11px] text-soluk transition hover:bg-yuzey hover:text-vurgu"
+    >
+      {oldu ? <Check size={12} /> : <Copy size={12} />}{oldu ? t("kopyalandi") : t("kopyala")}
+    </button>
+  );
+}
 
 const DOSYA_ARACI = new Set(["read_file", "open_file"]);
 
@@ -44,6 +92,7 @@ const ARAC: Record<string, { ad: Anahtar; simge: ReactNode }> = {
 /** Sohbet akisi: kullanici mesajlari balon, ajan adimlari solda yesil cizgiyle bagli bir zaman cizelgesi. */
 export function Akis({ ogeler, eylemler, mesgul }: { ogeler: Oge[]; eylemler: Eylemler; mesgul: boolean }) {
   const satirlar: ReactNode[] = [];
+  const son = sonYanit(ogeler);
   let i = 0;
   while (i < ogeler.length) {
     const o = ogeler[i];
@@ -53,7 +102,9 @@ export function Akis({ ogeler, eylemler, mesgul }: { ogeler: Oge[]; eylemler: Ey
       satirlar.push(<AracGrubu key={grup[0].n} grup={grup} ac={eylemler.ac} />);
       continue;
     }
-    satirlar.push(<OgeSatiri key={o.n} o={o} eylemler={eylemler} mesgul={mesgul} />);
+    satirlar.push(
+      <OgeSatiri key={o.n} o={o} eylemler={eylemler} mesgul={mesgul} sonYanit={son?.ajanN === o.n ? son.kullanici : undefined} />,
+    );
     i++;
   }
   return (
@@ -190,23 +241,30 @@ function Kart({ baslik, simge, children, bekliyor, ek }: { baslik: ReactNode; si
   );
 }
 
-function OgeSatiri({ o, eylemler, mesgul }: { o: Oge; eylemler: Eylemler; mesgul: boolean }) {
+function OgeSatiri({ o, eylemler, mesgul, sonYanit: sonIstek }: {
+  o: Oge; eylemler: Eylemler; mesgul: boolean; sonYanit?: Extract<Oge, { k: "kullanici" }>;
+}) {
   const t = useT();
+  const simgeDugme = "flex shrink-0 items-center rounded-md p-1.5 text-soluk transition hover:bg-yuzey";
   switch (o.k) {
     case "kullanici":
       return (
-        <div className="group/mesaj mt-2 flex animate-gir items-start justify-end gap-1.5">
-          {o.nokta && !mesgul && (
-            <button
-              type="button"
-              onClick={() => eylemler.noktayaDon(o)}
-              title={t("noktayaDon")}
-              aria-label={t("noktayaDon")}
-              className="mt-1.5 flex shrink-0 items-center gap-1 rounded-md border border-transparent px-1.5 py-1 font-mono text-[11px] text-soluk opacity-0 transition hover:border-kenar hover:bg-yuzey hover:text-uyari focus:opacity-100 group-hover/mesaj:opacity-100"
-            >
-              <History size={13} />{t("noktayaDon")}
-            </button>
-          )}
+        <div className="group/mesaj mt-2 flex animate-gir items-start justify-end gap-1">
+          <div className="mt-1 flex shrink-0 items-center opacity-0 transition focus-within:opacity-100 group-hover/mesaj:opacity-100">
+            <KopyaSimgesi metin={o.metin} etiket={t("mesajKopyala")} />
+            {o.nokta && !mesgul && (
+              <>
+                <button type="button" onClick={() => eylemler.duzenle(o)} title={t("duzenle")} aria-label={t("duzenle")}
+                  className={clsx(simgeDugme, "hover:text-vurgu")}>
+                  <Pencil size={13} />
+                </button>
+                <button type="button" onClick={() => eylemler.noktayaDon(o)} title={t("noktayaDon")} aria-label={t("noktayaDon")}
+                  className={clsx(simgeDugme, "hover:text-uyari")}>
+                  <History size={13} />
+                </button>
+              </>
+            )}
+          </div>
           <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md border border-vurgu/20 bg-balon px-4 py-2.5 text-[14.5px] leading-relaxed text-balon-metin shadow-[0_6px_24px_-14px_rgb(0_255_65/0.5)]">{o.metin}</div>
         </div>
       );
@@ -215,7 +273,19 @@ function OgeSatiri({ o, eylemler, mesgul }: { o: Oge; eylemler: Eylemler; mesgul
     case "ajan":
       return (
         <Adim simge={<Kalkan boyut={14} zemin={false} />} ton="ajan">
-          <Markdown metin={o.metin} />
+          <div className="group/yanit">
+            <Markdown metin={o.metin} />
+            {/* Son yanitin eylemleri hep gorunur; eskilerinki uzerine gelince. */}
+            <div className={clsx("-ml-1.5 mt-1 flex items-center gap-0.5 transition", !sonIstek && "opacity-0 focus-within:opacity-100 group-hover/yanit:opacity-100")}>
+              <KopyalaDugmesi metin={o.metin} etiket={t("kopyala")} />
+              {sonIstek && !mesgul && (
+                <button type="button" onClick={() => eylemler.yenidenDene(sonIstek)} title={t("yenidenDene")}
+                  className="flex items-center gap-1 rounded-md px-1.5 py-1 font-mono text-[11px] text-soluk transition hover:bg-yuzey hover:text-vurgu">
+                  <RefreshCw size={12} />{t("yenidenDene")}
+                </button>
+              )}
+            </div>
+          </div>
         </Adim>
       );
     case "komut":

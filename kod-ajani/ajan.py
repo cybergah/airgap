@@ -1625,6 +1625,27 @@ class GeriAlmaHatasi(Exception):
     pass
 
 
+SOHBET_KIMLIGI = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
+
+
+def _sohbet_kimligi(deger: str) -> str:
+    if not SOHBET_KIMLIGI.fullmatch(deger):
+        raise argparse.ArgumentTypeError("a-z, 0-9 ve '-' (en fazla 48)")
+    return deger
+
+
+def sohbet_yolu(kok: Path, sohbet: str | None = None) -> Path:
+    """Ajanin sohbet hafizasi dosyasi. sohbet verilmezse proje basina tek dosya (VS Code eklentisi, eski kayit);
+    verilirse masaustundeki sohbetlerden biri: sohbetler/<proje>/<sohbet>.json. Masaustu sohbet silerken de kullanir."""
+    depo = GeriAlma(kok).depo
+    klasor = depo.parent.parent / "sohbetler"
+    if sohbet:
+        if not SOHBET_KIMLIGI.fullmatch(sohbet):
+            raise ValueError(f"gecersiz sohbet kimligi: {sohbet!r}")
+        return klasor / depo.name / f"{sohbet}.json"
+    return klasor / f"{depo.name}.json"
+
+
 class GeriAlma:
     """Projenin kayitlarini ayri, gizli bir git deposunda tutar.
 
@@ -2770,6 +2791,7 @@ class Ajan:
         # Ana model hata / bos yanit / ret verince denenecek model; None veya bos ise yedege gecilmez.
         self.yedek_model = yedek_model or None
         self.yedekte = False  # bu sohbette yedege gecildi mi; yeni sohbete (sifirla) kadar yedekle devam edilir
+        self.sohbet_id: str | None = None  # masaustu: sohbet basina ayri hafiza dosyasi (sohbet_yolu)
         self._harita_onbellek: dict = {}
         self.dusunme = dusunme
         self.dusun: bool | None = None  # ilk model cagrisinda belirlenir
@@ -3001,7 +3023,7 @@ class Ajan:
 
     @property
     def sohbet_dosyasi(self) -> Path:
-        return self.noktalar.depo.parent.parent / "sohbetler" / f"{self.noktalar.depo.name}.json"
+        return sohbet_yolu(self.araclar.kok, getattr(self, "sohbet_id", None))
 
     def sohbet_kaydet(self) -> None:
         # Eski turlarin dusuncesi modele bir daha verilmez (sablon yalniz son istekten sonrakini kullanir): kaydedilmez.
@@ -3020,9 +3042,20 @@ class Ajan:
             self.arayuz.uyari(L(f"Sohbet kaydedilemedi: {hata}", f"Could not save the chat: {hata}"))
 
     def sohbet_yukle(self) -> int:
-        """Kayitli sohbeti geri yukler; yuklenen mesaj sayisi. Bozuk veya gecersiz kayit yok sayilir."""
+        """Kayitli sohbeti geri yukler; yuklenen mesaj sayisi. Bozuk veya gecersiz kayit yok sayilir.
+
+        Masaustunde sohbetler ayri dosyalardadir; birden cok sohbetten onceki tek kayit (proje basina bir dosya)
+        varsa, kendi dosyasi olmayan ilk sohbet onu devralir: guncellemeden sonra eski sohbet kaybolmaz."""
+        dosya = self.sohbet_dosyasi
+        eski = sohbet_yolu(self.araclar.kok)
+        if getattr(self, "sohbet_id", None) and not dosya.exists() and eski.exists():
+            try:
+                dosya.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(eski, dosya)
+            except OSError:
+                dosya = eski
         try:
-            veri = json.loads(self.sohbet_dosyasi.read_text(encoding="utf-8"))
+            veri = json.loads(dosya.read_text(encoding="utf-8"))
             mesajlar = veri["mesajlar"]
         except (OSError, ValueError, KeyError, TypeError):
             return 0
@@ -3865,6 +3898,8 @@ def main() -> int:
                        help=L("komutlari agi kapali Docker kapsayicisinda calistir (imaj belirtilebilir)", "run commands in a network-less Docker container (optionally name the image)"))
     ayrac.add_argument("--sunucu", action="store_true", help=L("eklenti modu: stdin/stdout uzerinden JSON konus", "extension mode: speak JSON over stdin/stdout"))
     ayrac.add_argument("--sohbet-yukle", action="store_true", help=L("sunucu modunda kayitli sohbeti geri yukle", "in extension mode, restore the saved chat"))
+    ayrac.add_argument("--sohbet-id", type=_sohbet_kimligi,
+                       help=L("masaustu: sohbet basina ayri hafiza dosyasi", "desktop: a separate memory file per chat"))
     secenek = ayrac.parse_args()
 
     kok = Path(secenek.dizin)
@@ -3875,6 +3910,7 @@ def main() -> int:
                 not secenek.dusunmesiz, JsonArayuz() if secenek.sunucu else None, secenek.gomme_modeli, secenek.harita_butce, secenek.korumali,
                 secenek.yedek_model)
     ajan.dusunme_seviyesi = secenek.dusunme_seviyesi
+    ajan.sohbet_id = secenek.sohbet_id
     if secenek.sunucu:
         sunucu(ajan, sohbet_yukle=secenek.sohbet_yukle)
         return 0

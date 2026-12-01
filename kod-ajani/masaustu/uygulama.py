@@ -108,8 +108,66 @@ def ayar_yaz(ayar: dict) -> None:
 
 
 def gecmis_dosyasi(klasor: str) -> Path:
+    """Birden cok sohbetten onceki tek panel gecmisi (proje basina bir dosya); yalniz tasima icin okunur."""
     ad = hashlib.sha1(os.path.normcase(os.path.abspath(klasor)).encode("utf-8")).hexdigest()[:16]
     return VERI / "gecmis" / f"{ad}.json"
+
+
+# ajan.SOHBET_KIMLIGI ile ayni: ajan bu kimlikle kendi hafiza dosyasini secer (--sohbet-id).
+SOHBET_KIMLIGI = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
+
+
+def proje_gecmis_klasoru(klasor: str) -> Path:
+    """Projenin sohbetleri: gecmis/<proje>/<sohbet>.json ve sohbetler.json (baslik, tarih, etkin sohbet)."""
+    return gecmis_dosyasi(klasor).with_suffix("")
+
+
+def sohbet_dosyasi(klasor: str, sohbet: str) -> Path:
+    return proje_gecmis_klasoru(klasor) / f"{sohbet}.json"
+
+
+def yeni_sohbet_kimligi() -> str:
+    return time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
+
+
+def ilk_baslik(olaylar: list[dict]) -> str:
+    """Sohbetin kendiliginden basligi: ilk kullanici mesajinin ilk satiri (en fazla 60 harf)."""
+    for o in olaylar:
+        if o.get("tur") == "kullanici":
+            satir = " ".join(str(o.get("metin", "")).split())
+            return satir if len(satir) <= 60 else satir[:59].rstrip() + "…"
+    return ""
+
+
+def sohbet_dizini_yaz(klasor: str, dizin: dict) -> None:
+    guvenli_yaz(proje_gecmis_klasoru(klasor) / "sohbetler.json", json.dumps(dizin, ensure_ascii=False, indent=1))
+
+
+def sohbet_dizini_oku(klasor: str) -> dict:
+    """Projenin sohbet dizini. Birden cok sohbetten onceki tek gecmis dosyasi varsa ilk sohbet olarak tasinir."""
+    try:
+        dizin = json.loads((proje_gecmis_klasoru(klasor) / "sohbetler.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        dizin = None
+    if not isinstance(dizin, dict) or not isinstance(dizin.get("sohbetler"), list):
+        dizin = {"aktif": None, "sohbetler": []}
+        eski = gecmis_dosyasi(klasor)
+        if eski.is_file():
+            sid = yeni_sohbet_kimligi()
+            try:
+                zaman = eski.stat().st_mtime
+                olaylar = json.loads(eski.read_text(encoding="utf-8-sig"))
+                proje_gecmis_klasoru(klasor).mkdir(parents=True, exist_ok=True)
+                os.replace(eski, sohbet_dosyasi(klasor, sid))
+                baslik = ilk_baslik(olaylar if isinstance(olaylar, list) else [])
+                dizin = {"aktif": sid, "sohbetler": [{"id": sid, "baslik": baslik, "elle": False,
+                                                     "olusturma": zaman, "guncelleme": zaman}]}
+                sohbet_dizini_yaz(klasor, dizin)
+            except (OSError, ValueError):
+                dizin = {"aktif": None, "sohbetler": []}
+    dizin["sohbetler"] = [s for s in dizin["sohbetler"] if isinstance(s, dict) and isinstance(s.get("id"), str)
+                          and SOHBET_KIMLIGI.fullmatch(s["id"])]
+    return dizin
 
 
 DOSYA_SINIRI = 5000
@@ -184,6 +242,9 @@ class Uygulama:
         self.mesgul = False
         self.saglik = {"tur": "saglik", "ollama": None}
         self.aktif: dict | None = None  # ajanin su an calistigi model (ana/yedek); gecmise yazilmaz
+        self.sohbet: str | None = None  # projedeki etkin sohbet
+        self.dizin: dict = {"aktif": None, "sohbetler": []}
+        self.yeniden_nokta: str | None = None  # "yeniden dene": bu noktaya donulunce mesaj yeniden gonderilir
         klasorler = [k for k in self.ayar.get("son_klasorler", []) if os.path.isdir(k)]
         if klasorler:
             self.klasor_ac(klasorler[0], yayinla=False)
@@ -248,6 +309,8 @@ class Uygulama:
         if tur == "noktaya_donuldu":
             self.noktaya_donuldu(olay)
             return
+        if tur == "noktaya_donulemedi":
+            self.yeniden_nokta = None
         if tur == "degisiklik":
             olay = {k: v for k, v in olay.items() if k not in ("eski", "yeni")}  # panel farki gosterir
         self.yayinla(olay)
@@ -256,6 +319,8 @@ class Uygulama:
         """Ajan sohbeti ve dosyalari bir mesajdan oncesine dondurdu: panel gecmisi de o mesajdan oncesine
         kisalir, sayfa bastan cizilir ve geri donulen mesaj yeniden duzenlenebilsin diye mesaj kutusuna konur."""
         nokta = olay.get("nokta")
+        yeniden = self.yeniden_nokta is not None and self.yeniden_nokta == nokta
+        self.yeniden_nokta = None
         with self.kilit:
             bitis = next((i for i, o in enumerate(self.gecmis) if o.get("tur") == "tur_bitti" and o.get("nokta") == nokta), None)
             kes = None if bitis is None else next(
@@ -264,25 +329,38 @@ class Uygulama:
             if kes is not None:
                 self.gecmis = self.gecmis[:kes]
             n = len(olay.get("dosyalar") or [])
-            self.gecmis.append({"tur": "uyari", "metin": self.L(
-                f"Sohbet ve proje dosyaları seçilen mesajdan önceki duruma döndürüldü ({n} dosya). Önceki durumun yedeği alındı.",
-                f"The chat and project files went back to before the selected message ({n} file(s)). The previous state was backed up.")})
+            if not yeniden:
+                self.gecmis.append({"tur": "uyari", "metin": self.L(
+                    f"Sohbet ve proje dosyaları seçilen mesajdan önceki duruma döndürüldü ({n} dosya). Önceki durumun yedeği alındı.",
+                    f"The chat and project files went back to before the selected message ({n} file(s)). The previous state was backed up.")})
             olaylar = list(self.gecmis)
         self.gecmis_kaydet()
         self.yayinla({"tur": "temizle"}, kaydet=False)
         for o in olaylar:
             self.yayinla(o, kaydet=False)
-        if metin:
+        if metin and yeniden:
+            self.panel_mesaji({"tur": "mesaj", "metin": metin})  # ayni mesaj yeniden: yeni yanit
+        elif metin:
             self.yayinla({"tur": "geri_donuldu", "metin": metin}, kaydet=False)
 
     def gecmis_kaydet(self) -> None:
         if not self.klasor:
             return
         with self.kilit:
+            if not self.sohbet:
+                self.sohbet = self._sohbet_olustur()
             saklanan = [o for o in self.gecmis if o.get("tur") != "ayrac"][-1500:]
             metin = json.dumps(saklanan, ensure_ascii=False)
+            kayit = self._sohbet_kaydi(self.sohbet)
+            if kayit is not None:
+                kayit["guncelleme"] = time.time()
+                if not kayit.get("elle"):
+                    kayit["baslik"] = ilk_baslik(saklanan)
+            dosya = sohbet_dosyasi(self.klasor, self.sohbet)
         try:
-            guvenli_yaz(gecmis_dosyasi(self.klasor), metin)
+            guvenli_yaz(dosya, metin)
+            self._dizin_yaz()
+            self.yayinla(self.sohbetler_olayi(), kaydet=False)
         except OSError as hata:  # kayit yapilamadi diye sohbet durmasin
             self.yayinla({"tur": "uyari", "metin": self.L("Sohbet geçmişi kaydedilemedi: ", "Could not save chat history: ") + str(hata)}, kaydet=False)
 
@@ -292,14 +370,16 @@ class Uygulama:
         self.ajan_kapat()
         with self.kilit:
             self.klasor = klasor
-            try:
-                kayitli = json.loads(gecmis_dosyasi(klasor).read_text(encoding="utf-8-sig"))
-            except (OSError, ValueError):
-                kayitli = []
-            self.gecmis = []
-            if isinstance(kayitli, list) and kayitli:
-                self.gecmis = [*kayitli, {"tur": "tur_bitti", "basarili": False},
-                               {"tur": "ayrac", "metin": self.L("Önceki oturum · ajan bu sohbeti hatırlıyor", "Previous session · the agent remembers this chat")}]
+            self.dizin = sohbet_dizini_oku(klasor)
+            kimlikler = [s["id"] for s in self.dizin["sohbetler"]]
+            sid = self.dizin.get("aktif") if self.dizin.get("aktif") in kimlikler else None
+            if sid is None and kimlikler:
+                sid = max(self.dizin["sohbetler"], key=lambda s: s.get("guncelleme", 0))["id"]
+            self.sohbet = sid or self._sohbet_olustur()
+            self.dizin["aktif"] = self.sohbet
+            self.gecmis = self._sohbet_olaylari(self.sohbet)
+            self.yeniden_nokta = None
+            self._dizin_yaz()
             son = [klasor] + [k for k in self.ayar.get("son_klasorler", []) if os.path.normcase(k) != os.path.normcase(klasor)]
             self.ayar["son_klasorler"] = son[:10]
             ayar_yaz(self.ayar)
@@ -307,8 +387,108 @@ class Uygulama:
             self.yayinla({"tur": "temizle"}, kaydet=False)
             self.yayinla({"tur": "klasor", "klasor": klasor, "ad": Path(klasor).name}, kaydet=False)
             self.yayinla(self.projeler_olayi(), kaydet=False)
+            self.yayinla(self.sohbetler_olayi(), kaydet=False)
             for olay in list(self.gecmis):
                 self.yayinla(olay, kaydet=False)
+
+    # ------------------------------------------------------------ sohbetler
+    def _sohbet_kaydi(self, sid: str | None) -> dict | None:
+        return next((s for s in self.dizin["sohbetler"] if s["id"] == sid), None)
+
+    def _sohbet_olustur(self) -> str:
+        sid = yeni_sohbet_kimligi()
+        simdi = time.time()
+        self.dizin["sohbetler"].append({"id": sid, "baslik": "", "elle": False, "olusturma": simdi, "guncelleme": simdi})
+        return sid
+
+    def _sohbet_olaylari(self, sid: str) -> list[dict]:
+        try:
+            kayitli = json.loads(sohbet_dosyasi(self.klasor, sid).read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            kayitli = []
+        if isinstance(kayitli, list) and kayitli:
+            return [*kayitli, {"tur": "tur_bitti", "basarili": False},
+                    {"tur": "ayrac", "metin": self.L("Önceki oturum · ajan bu sohbeti hatırlıyor", "Previous session · the agent remembers this chat")}]
+        return []
+
+    def _dizin_yaz(self) -> None:
+        if self.klasor:
+            try:
+                sohbet_dizini_yaz(self.klasor, self.dizin)
+            except OSError:
+                pass
+
+    def _sohbet_bos(self) -> bool:
+        return not any(o.get("tur") == "kullanici" for o in self.gecmis)
+
+    def _sohbet_dosyalarini_sil(self, sid: str) -> None:
+        """Panel gecmisi ve ajanin o sohbete ait hafizasi (kayit noktalari projede ortak, onlara dokunulmaz)."""
+        sys.path.insert(0, str(KAYNAK))
+        import ajan
+        for yol in (sohbet_dosyasi(self.klasor, sid), ajan.sohbet_yolu(Path(self.klasor), sid)):
+            try:
+                yol.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    def sohbetler_olayi(self) -> dict:
+        liste = sorted(self.dizin["sohbetler"], key=lambda s: s.get("guncelleme", 0), reverse=True)
+        return {"tur": "sohbetler", "aktif": self.sohbet,
+                "liste": [{"id": s["id"], "baslik": s.get("baslik", ""), "guncelleme": s.get("guncelleme", 0)} for s in liste]}
+
+    def sohbet_gec(self, sid: str | None) -> None:
+        """Etkin sohbeti degistirir (None: yeni sohbet). Ajan sureci kapanir; bir sonraki mesajda o sohbetin
+        hafizasiyla (--sohbet-id) baslar. Hic mesaj yazilmamis sohbetten ayrilinca o bos sohbet atilir."""
+        self.ajan_kapat()
+        self.mesgul = False
+        with self.kilit:
+            onceki = self.sohbet
+            if onceki and onceki != sid and self._sohbet_bos():
+                if sid is None:
+                    sid = onceki  # zaten bos: ikinci bir bos sohbet acilmaz
+                else:
+                    self._sohbet_dosyalarini_sil(onceki)
+                    self.dizin["sohbetler"] = [s for s in self.dizin["sohbetler"] if s["id"] != onceki]
+            if sid is None:
+                sid = self._sohbet_olustur()
+            self.sohbet = sid
+            self.dizin["aktif"] = sid
+            self.gecmis = self._sohbet_olaylari(sid)
+            self.yeniden_nokta = None
+            olaylar = list(self.gecmis)
+        self._dizin_yaz()
+        self.yayinla({"tur": "temizle"}, kaydet=False)
+        self.yayinla(self.sohbetler_olayi(), kaydet=False)
+        for o in olaylar:
+            self.yayinla(o, kaydet=False)
+
+    def sohbet_sil(self, sid: str) -> None:
+        if self._sohbet_kaydi(sid) is None:
+            return
+        if sid == self.sohbet:
+            if self.mesgul:
+                self.yayinla({"tur": "uyari", "metin": self.L("Ajan çalışırken bu sohbet silinemez; önce durdur.", "Stop the agent before deleting this chat.")}, kaydet=False)
+                return
+            self.ajan_kapat()
+        self._sohbet_dosyalarini_sil(sid)
+        with self.kilit:
+            self.dizin["sohbetler"] = [s for s in self.dizin["sohbetler"] if s["id"] != sid]
+            kalan = sorted(self.dizin["sohbetler"], key=lambda s: s.get("guncelleme", 0), reverse=True)
+        if sid == self.sohbet:
+            self.sohbet, self.gecmis = None, []
+            self.sohbet_gec(kalan[0]["id"] if kalan else None)
+        else:
+            self._dizin_yaz()
+            self.yayinla(self.sohbetler_olayi(), kaydet=False)
+
+    def sohbet_adlandir(self, sid: str, baslik: str) -> None:
+        kayit = self._sohbet_kaydi(sid)
+        baslik = " ".join(str(baslik).split())[:80]
+        if kayit is None or not baslik:
+            return
+        kayit["baslik"], kayit["elle"] = baslik, True
+        self._dizin_yaz()
+        self.yayinla(self.sohbetler_olayi(), kaydet=False)
 
     def projeler_olayi(self) -> dict:
         liste = [{"klasor": k, "ad": Path(k).name or k} for k in self.ayar.get("son_klasorler", []) if os.path.isdir(k)]
@@ -353,6 +533,8 @@ class Uygulama:
             argumanlar.append("--dusunmesiz")
         if a.get("korumali"):
             argumanlar += ["--korumali", str(a.get("korumali_imaj") or "python:3.13-slim")]
+        if self.sohbet:
+            argumanlar += ["--sohbet-id", self.sohbet]
         if any(o.get("tur") == "kullanici" for o in self.gecmis):
             argumanlar.append("--sohbet-yukle")
         ortam = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "AIRGAP_LANG": self.dil(), "KOD_AJANI_DIL": self.dil()}
@@ -373,7 +555,7 @@ class Uygulama:
                 olay = json.loads(satir.decode("utf-8", "replace"))
             except ValueError:
                 continue
-            if isinstance(olay, dict):
+            if isinstance(olay, dict) and self.surec is surec:  # kapatilan surecin gec olaylari atilir
                 self.ajan_olayi(olay)
         kod = surec.wait()
         if self.surec is surec:
@@ -417,6 +599,8 @@ class Uygulama:
             else:
                 q.put({"tur": "klasor_yok"})
             q.put(self.projeler_olayi())
+            if self.klasor:
+                q.put(self.sohbetler_olayi())
             q.put({"tur": "model", "model": self.ayar["model"]})
             if self.aktif:
                 q.put(self.aktif)
@@ -426,6 +610,11 @@ class Uygulama:
                 q.put(olay)
         elif tur == "mesaj" and str(m.get("metin", "")).strip():
             self.yayinla({"tur": "kullanici", "metin": str(m["metin"])})
+            kayit = self._sohbet_kaydi(self.sohbet)
+            if kayit is not None and not kayit.get("elle") and not kayit.get("baslik"):
+                kayit["baslik"], kayit["guncelleme"] = ilk_baslik(self.gecmis), time.time()
+                self._dizin_yaz()
+                self.yayinla(self.sohbetler_olayi(), kaydet=False)
             self.mesgul = True
             if not self.ajana({"tur": "mesaj", "metin": str(m["metin"]), "baglam": None}):
                 self.mesgul = False
@@ -484,14 +673,27 @@ class Uygulama:
             if re.fullmatch(r"https?://[^\s\"'<>]+", adres) and len(adres) < 2000:
                 import webbrowser
                 webbrowser.open(adres)
-        elif tur == "yeni":
-            if self.surec:
+        elif tur == "yeni" and self.klasor:
+            # Eski sohbet silinmez, listede kalir; ajan calisiyorsa durdurulur.
+            if self.surec and self.mesgul:
                 self.ajana({"tur": "dur"})
-                self.ajana({"tur": "yeni"})
-            with self.kilit:
-                self.gecmis = []
-            self.gecmis_kaydet()
-            self.yayinla({"tur": "temizle"}, kaydet=False)
+            self.sohbet_gec(None)
+        elif tur == "sohbet_ac" and self.klasor and self._sohbet_kaydi(m.get("id")) is not None:
+            if self.mesgul:
+                self.yayinla({"tur": "uyari", "metin": self.L("Ajan çalışırken sohbet değiştirilemez; önce durdur.", "Stop the agent before switching chats.")}, kaydet=False)
+            elif m["id"] != self.sohbet:
+                self.sohbet_gec(m["id"])
+        elif tur == "sohbet_adlandir" and self.klasor and isinstance(m.get("baslik"), str):
+            self.sohbet_adlandir(str(m.get("id")), m["baslik"])
+        elif tur == "sohbet_sil" and self.klasor:
+            self.sohbet_sil(str(m.get("id")))
+        elif tur == "yeniden_dene" and self.klasor and re.fullmatch(r"[0-9a-f]{40}", str(m.get("nokta", ""))):
+            # Son yanit: o mesajin oncesine donulur (dosyalar da), sonra ayni mesaj yeniden gonderilir.
+            if self.mesgul:
+                self.yayinla({"tur": "uyari", "metin": self.L("Ajan zaten çalışıyor.", "The agent is already running.")}, kaydet=False)
+            else:
+                self.yeniden_nokta = m["nokta"]
+                self.ajana({"tur": "noktaya_don", "nokta": m["nokta"]})
         elif tur == "ayar_al":
             m["_kuyruk"].put({"tur": "ayarlar", "ayar": {k: v for k, v in self.ayar.items() if k not in GIZLI_AYARLAR}})
         elif tur == "ayar_kaydet" and isinstance(m.get("ayar"), dict):

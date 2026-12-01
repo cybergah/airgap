@@ -321,11 +321,11 @@ class MasaustuNoktaTesti(unittest.TestCase):
         self.uyg.ajan_olayi({"tur": "noktaya_donuldu", "nokta": self.n2, "guvenlik": "9" * 40,
                              "dosyalar": [{"durum": "M", "yol": "a.py"}]})
         self.assertEqual([o["tur"] for o in self.uyg.gecmis], ["kullanici", "icerik", "tur_bitti", "uyari"])
-        gelen = self.gelenler()
+        gelen = [o for o in self.gelenler() if o["tur"] != "sohbetler"]  # kayit sohbet listesini de tazeler
         self.assertEqual(gelen[0], {"tur": "temizle"})
         self.assertEqual(gelen[1:5], self.uyg.gecmis, "panel kisalan gecmisi bastan cizer")
         self.assertEqual(gelen[-1], {"tur": "geri_donuldu", "metin": "ikinci istek"})
-        self.assertTrue(u.gecmis_dosyasi(self.uyg.klasor).exists(), "kaydedilir")
+        self.assertTrue(u.sohbet_dosyasi(self.uyg.klasor, self.uyg.sohbet).exists(), "etkin sohbetin dosyasina kaydedilir")
 
     def test_inceleme_gecmise_yazilmaz(self):
         self.uyg.ajan_olayi({"tur": "inceleme", "nokta": self.n1, "son": self.n2, "dosyalar": []})

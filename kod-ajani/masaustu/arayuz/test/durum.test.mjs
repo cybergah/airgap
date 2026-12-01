@@ -86,3 +86,29 @@ test("temizle (mesaja geri donulunce panel bastan cizer) her seyi sifirlar", () 
   assert.deepEqual(d.ogeler, []);
   assert.equal(d.mesgul, false);
 });
+
+// ---- Faz 4: yeniden dene
+const { sonYanit, turDosyaDegistirdi } = await import("data:text/javascript;base64," + Buffer.from(js).toString("base64"));
+
+test("yeniden dene: son ajan yaniti ve onu isteyen (kayitli) mesaj", () => {
+  const d = uygula(...IKI_TUR.slice(0, 3), IKI_TUR[3], { tur: "icerik", metin: "ikinci yanit" }, IKI_TUR[4]);
+  const son = sonYanit(d.ogeler);
+  assert.equal(son.kullanici.metin, "ikinci");
+  assert.equal(d.ogeler.find((o) => o.n === son.ajanN).metin, "ikinci yanit");
+});
+
+test("yeniden dene: yeni mesaj gonderildiyse ya da kayit yoksa yok", () => {
+  const d = uygula(...IKI_TUR.slice(0, 3), { tur: "kullanici", metin: "yeni" });
+  assert.equal(sonYanit(d.ogeler), null, "son yanittan sonra yeni tur basladi");
+  const kayitsiz = uygula({ tur: "kullanici", metin: "x" }, { tur: "icerik", metin: "y" }, { tur: "tur_bitti", nokta: null, dosyalar: [] });
+  assert.equal(sonYanit(kayitsiz.ogeler), null);
+  assert.equal(sonYanit(BASLANGIC.ogeler), null);
+});
+
+test("yeniden dene: tur dosya degistirdiyse once sorulur, geri alinmissa sorulmaz", () => {
+  const d = uygula(...IKI_TUR);
+  assert.equal(turDosyaDegistirdi(d.ogeler, N2), true);
+  assert.equal(turDosyaDegistirdi(d.ogeler, N1), false, "ilk turda dosya degismedi");
+  const geri = indirge(d, { tur: "geri_alindi", nokta: N2, guvenlik: G1, dosyalar: [{ durum: "M", yol: "a.py" }] });
+  assert.equal(turDosyaDegistirdi(geri.ogeler, N2), false);
+});

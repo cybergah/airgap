@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, 
 import clsx from "clsx";
 import { ArrowUp, CircleStop, FileDiff, Folder, FolderOpen, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sparkles, WifiOff } from "lucide-react";
 import { dinle, gonder, type Olay } from "./baglanti";
-import { BASLANGIC, indirge, type Oge, type Onay, type OnayDurumu } from "./durum";
+import { BASLANGIC, indirge, turDosyaDegistirdi, type Oge, type Onay, type OnayDurumu } from "./durum";
 import { cevir, DilBaglami, sistemDili, type Dil } from "./dil";
 import { Akis } from "./bilesenler/Akis";
 import { AyarPenceresi, OnayPenceresi, type Ayar } from "./bilesenler/Pencereler";
@@ -11,6 +11,8 @@ import { Kalkan, Yazi } from "./bilesenler/Logo";
 import { DosyaAgaci } from "./bilesenler/DosyaAgaci";
 import { Goruntuleyici, type Sekme } from "./bilesenler/Goruntuleyici";
 import { IncelemePaneli, type Inceleme, type IncelemeDosyasi } from "./bilesenler/IncelemePaneli";
+import { SohbetListesi, type SohbetOzeti } from "./bilesenler/SohbetListesi";
+import { kisayol } from "./kisayol";
 import { anmaMetni, mesajaEkle } from "./agac";
 
 const SOHBET_GENISLIK_ANAHTARI = "airgap.sohbetGenislik";
@@ -49,6 +51,7 @@ export function App() {
   const [klasorYok, setKlasorYok] = useState(false);
   const [ayar, setAyar] = useState<Ayar | null>(null);
   const [soru, setSoru] = useState<Soru | null>(null);
+  const [sohbetler, setSohbetler] = useState<{ aktif: string | null; liste: SohbetOzeti[] }>({ aktif: null, liste: [] });
   const [kenar, setKenar] = useState(() => window.innerWidth > 900);
   const [girdi, setGirdi] = useState("");
   const [dosyalar, setDosyalar] = useState<string[] | null>(null);
@@ -149,6 +152,12 @@ export function App() {
         return;
       case "saglik":
         setSaglik({ ollama: Boolean(o.ollama), surum: o.surum ? String(o.surum) : undefined });
+        return;
+      case "sohbetler":
+        setSohbetler({
+          aktif: o.aktif ? String(o.aktif) : null,
+          liste: Array.isArray(o.liste) ? (o.liste as SohbetOzeti[]) : [],
+        });
         return;
       case "ayarlar":
         setAyar(o.ayar as Ayar);
@@ -262,17 +271,33 @@ export function App() {
   };
   // Sohbetteki ilk degisiklikli turun oncesi: oturum incelemesi buradan bugunku duruma bakar.
   const oturumBaslangici = durum.ogeler.find((x): x is Extract<Oge, { k: "geri" }> => x.k === "geri" && x.tip === "tur")?.nokta;
-  const noktayaDon = (o: Extract<Oge, { k: "kullanici" }>) => {
+  // Mesaja geri donme ve "duzenle ve yeniden gonder" ayni akistir: mesajdan oncesine donulur, mesaj kutuya gelir.
+  const noktayaDon = (o: Extract<Oge, { k: "kullanici" }>, baslik: "noktayaDonBaslik" | "duzenleBaslik" = "noktayaDonBaslik") => {
     if (!o.nokta || durum.mesgul) return;
     const nokta = o.nokta;
     const ozet = o.metin.length > 300 ? o.metin.slice(0, 300) + "…" : o.metin;
     setSoru({
-      baslik: t("noktayaDonBaslik"),
+      baslik: t(baslik),
       ayrinti: t("noktayaDonAyrinti", { metin: ozet }),
-      dugme: t("geriDon"),
+      dugme: t(baslik === "duzenleBaslik" ? "duzenle" : "geriDon"),
       evet: () => void gonder({ tur: "noktaya_don", nokta }),
     });
   };
+  // Son yaniti yeniden iste: o turda dosya degistiyse once sorulur (degisiklikler geri alinir).
+  const yenidenDene = (o: Extract<Oge, { k: "kullanici" }>) => {
+    if (!o.nokta || durum.mesgul) return;
+    const nokta = o.nokta;
+    const gonderYeniden = () => void gonder({ tur: "yeniden_dene", nokta });
+    if (!turDosyaDegistirdi(durum.ogeler, nokta)) return gonderYeniden();
+    setSoru({ baslik: t("yenidenDeneBaslik"), ayrinti: t("yenidenDeneAyrinti"), dugme: t("yenidenDene"), evet: gonderYeniden });
+  };
+  const sohbetSil = (s: SohbetOzeti) =>
+    setSoru({
+      baslik: t("sohbetSilBaslik"),
+      ayrinti: t("sohbetSilAyrinti", { ad: s.baslik || t("adsizSohbet") }),
+      dugme: t("sil"),
+      evet: () => void gonder({ tur: "sohbet_sil", id: s.id }),
+    });
 
   const gonderMesaj = (metin = girdi) => {
     const m = metin.trim();
@@ -302,10 +327,29 @@ export function App() {
   };
 
   const yeniSohbet = () => {
+    if (!proje) return;
     if (durum.mesgul) {
       setSoru({ baslik: t("yeniSohbet"), ayrinti: t("yeniSohbetSoru"), dugme: t("durdurBaslat"), evet: () => void gonder({ tur: "yeni" }) });
     } else void gonder({ tur: "yeni" });
   };
+
+  // Klavye kisayollari (kisayol.ts): Esc durdur, Ctrl+N yeni sohbet, Ctrl+B kenar cubugu. Dinleyici bir kez
+  // kurulur; guncel durum ve islevler ref ile okunur.
+  const kisayolRef = useRef({ mesgul: false, yeniSohbet, setKenar });
+  kisayolRef.current = { mesgul: durum.mesgul, yeniSohbet, setKenar };
+  useEffect(() => {
+    const tus = (e: KeyboardEvent) => {
+      const r = kisayolRef.current;
+      const k = kisayol(e, { mesgul: r.mesgul, pencereAcik: !!document.querySelector("dialog[open]") });
+      if (!k) return;
+      e.preventDefault();
+      if (k === "durdur") void gonder({ tur: "dur" });
+      else if (k === "yeniSohbet") r.yeniSohbet();
+      else r.setKenar((x) => !x);
+    };
+    window.addEventListener("keydown", tus);
+    return () => window.removeEventListener("keydown", tus);
+  }, []);
 
   const sn = Math.max(0, Math.floor((Date.now() - durum.sonCikti) / 1000));
   const durumYazisi = !durum.mesgul
@@ -330,8 +374,9 @@ export function App() {
             </div>
           </div>
           <div className="px-3">
-            <button type="button" onClick={yeniSohbet} disabled={!proje} className="dugme w-full justify-start">
+            <button type="button" onClick={yeniSohbet} disabled={!proje} className="dugme w-full justify-start" title={t("yeniSohbetIpucu")}>
               <Plus size={15} className="text-vurgu" />{t("yeniSohbet")}
+              <span className="ml-auto font-mono text-[10px] text-soluk/70">Ctrl+N</span>
             </button>
           </div>
           <div className="mt-6 flex items-center justify-between px-4 font-mono text-[10.5px] uppercase tracking-[0.16em] text-soluk">
@@ -340,7 +385,7 @@ export function App() {
               <FolderOpen size={14} />
             </button>
           </div>
-          <nav className={clsx("mt-1.5 space-y-0.5 overflow-y-auto px-2", proje ? "max-h-[26%] shrink-0" : "flex-1")}>
+          <nav className={clsx("mt-1.5 space-y-0.5 overflow-y-auto px-2", proje ? "max-h-[18%] shrink-0" : "flex-1")}>
             {projeler.map((p) => {
               const secili = proje && p.klasor === proje.klasor;
               return (
@@ -363,6 +408,21 @@ export function App() {
             })}
             {!projeler.length && <p className="px-2.5 py-2 text-xs text-soluk">{t("projeYok")}</p>}
           </nav>
+          {proje && sohbetler.liste.length > 0 && (
+            <div className="mt-4 flex max-h-[30%] shrink-0 flex-col border-t border-kenar-2 pt-3">
+              <div className="px-4 font-mono text-[10.5px] uppercase tracking-[0.16em] text-soluk">{t("sohbetler")}</div>
+              <div className="min-h-0 overflow-y-auto">
+                <SohbetListesi
+                  liste={sohbetler.liste}
+                  aktif={sohbetler.aktif}
+                  mesgul={durum.mesgul}
+                  ac={(id) => void gonder({ tur: "sohbet_ac", id })}
+                  adlandir={(id, baslik) => void gonder({ tur: "sohbet_adlandir", id, baslik })}
+                  sil={sohbetSil}
+                />
+              </div>
+            </div>
+          )}
           {proje && (
             <div className="mt-4 flex min-h-0 flex-1 flex-col border-t border-kenar-2 pt-3">
               <DosyaAgaci
@@ -405,7 +465,7 @@ export function App() {
         {/* ------------------------------------------------ ana alan */}
         <main className="izgara relative flex min-w-0 flex-1 flex-col">
           <header className="flex h-12 shrink-0 items-center gap-2 border-b border-kenar-2 bg-zemin/70 px-3 backdrop-blur">
-            <button type="button" onClick={() => setKenar(!kenar)} className="rounded-md p-1.5 text-soluk transition hover:bg-yuzey hover:text-metin" aria-label="sidebar">
+            <button type="button" onClick={() => setKenar(!kenar)} className="rounded-md p-1.5 text-soluk transition hover:bg-yuzey hover:text-metin" title={t("kenarIpucu")} aria-label={t("kenarIpucu")}>
               {kenar ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
             </button>
             {!kenar && <Kalkan boyut={20} />}
@@ -480,7 +540,9 @@ export function App() {
                 goster: (yol) => void gonder({ tur: "goster", yol }),
                 ac: dosyaAc,
                 dosyaGeriAl: (nokta, yol) => void gonder({ tur: "dosya_geri_al", nokta, yol }),
-                noktayaDon,
+                noktayaDon: (o) => noktayaDon(o),
+                duzenle: (o) => noktayaDon(o, "duzenleBaslik"),
+                yenidenDene,
                 incele: (nokta, son) => incele(nokta, son, "tur"),
               }} mesgul={durum.mesgul} />
             )}
@@ -512,7 +574,7 @@ export function App() {
                     </span>
                     <span className="flex-1" />
                     {durum.mesgul ? (
-                      <button type="button" onClick={() => void gonder({ tur: "dur" })} className="dugme"><CircleStop size={15} className="text-sil" />{t("durdur")}</button>
+                      <button type="button" onClick={() => void gonder({ tur: "dur" })} className="dugme" title={t("durdurIpucu")}><CircleStop size={15} className="text-sil" />{t("durdur")}<span className="font-mono text-[10px] text-soluk/70">Esc</span></button>
                     ) : (
                       <button type="submit" disabled={!girdi.trim() || !proje} className="flex h-8 w-8 items-center justify-center rounded-full bg-vurgu text-derin shadow-[0_0_18px_-2px_rgb(0_255_65/0.7)] transition hover:scale-105 hover:bg-[#33ff67] disabled:scale-100 disabled:bg-kenar disabled:text-soluk disabled:shadow-none" aria-label={t("gonder")}>
                         <ArrowUp size={17} strokeWidth={2.5} />
