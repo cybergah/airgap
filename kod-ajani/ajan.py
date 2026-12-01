@@ -34,6 +34,28 @@ from pathlib import Path
 
 # Olculdu: 3 dosyali every_nth gorevini gpt-oss:20b 0/3, qwen3.6:35b-a3b 5/5 cozdu (gercek set). gpt-oss daha hafif secenek.
 VARSAYILAN_MODEL = os.environ.get("KOD_AJANI_MODEL", "qwen3.6:35b-a3b")
+# Ana model hata, bos yanit veya kisa bir ret verince ayni mesaj gecmisiyle bu model denenir. Bos dize kapatir.
+VARSAYILAN_YEDEK_MODEL = os.environ.get("KOD_AJANI_YEDEK_MODEL", "qwen3.6-yerel:35b")
+# Yedek modele gecis tetikleyicileri: arac cagrisi olmayan cevapta bu kaliplardan biri tam kelime olarak gecerse
+# (buyuk/kucuk harf fark etmez) cevap ret sayilir. Tam kelime: "üretmem" "üretmemiz" icinde, "veremem" "verememesi"
+# icinde eslesmez. Kalip eklemek/cikarmak icin yalniz bu listeyi duzenle.
+YEDEK_TETIKLEYICILER = [
+    "i cannot", "i can't", "i can not", "i'm sorry", "i am sorry", "i'm unable", "i am unable",
+    "i won't be able", "i'm not able", "i am not able",
+    "yapamam", "yardımcı olamam", "yardimci olamam", "üzgünüm", "uzgunum",
+    "yazamam", "oluşturamam", "olusturamam", "sağlayamam", "saglayamam", "veremem",
+    "paylaşamam", "paylasamam", "üretmem", "uretmem", "destekleyemem",
+]
+# Kaliba cevabin neresinde bakilir: YEDEK_RET_SINIRI harfe kadar olan cevabin tamaminda; daha uzun cevapta yalniz ilk
+# YEDEK_RET_BASLANGIC harfte (ret cevabin basinda gelir; sonda gecen "yapamam" cogu kez gercek bir aciklamadir).
+YEDEK_RET_SINIRI = 800  # harf
+YEDEK_RET_BASLANGIC = 250  # harf; 0 verilirse uzun cevaplara hic bakilmaz
+# Yedege gecildigi andaki ilk cagrinin "think" degeri (sonraki adimlar normal dusunur). False denendi: yedek dusunmeden
+# bos yanit verip fazladan adim harciyordu. Ilk cagrida uzun dusunme sinira takilirsa tur bunu kendi hakkiyla yeniden
+# dener (gecis aninda sayac sifirlanir). "low" verilebilir ama qwen3.6 Ollama'da yalniz acik/kapali bildirir.
+YEDEK_ILK_DUSUNME: bool | str = True
+# Ana model art arda bu kadar kez dusunme sinirina takilirsa tur durdurulmaz, yedek modele gecilir (yedek varsa).
+YEDEK_UZUN_DUSUNME_GECIS = 2
 
 
 # ---------------------------------------------------------------- arayuz dili
@@ -735,6 +757,21 @@ class DusunmeSiniri(Exception):
     """Model tek cevapta DUSUNME_SINIRI'ndan uzun dusundu; akis kesildi."""
 
 
+def yedek_nedeni(yanit: dict) -> str | None:
+    """Ana modelin cevabi yedek modele gecmeyi gerektiriyorsa nedeni ("bos" veya "ret"), gerekmiyorsa None."""
+    if yanit.get("tool_calls"):
+        return None
+    metin = (yanit.get("content") or "").strip()
+    if not metin:
+        return "bos"
+    bakilan = metin if len(metin) <= YEDEK_RET_SINIRI else metin[:YEDEK_RET_BASLANGIC]
+    bakilan = bakilan.lower().replace("’", "'")  # model kivrik kesme isareti de yazabilir: I can’t
+    for kalip in YEDEK_TETIKLEYICILER:
+        if re.search(rf"(?<!\w){re.escape(kalip.lower())}(?!\w)", bakilan):
+            return "ret"
+    return None
+
+
 def model_yetenekleri(model: str) -> list[str]:
     """Modelin Ollama'da bildirdigi yetenekler; ogrenilemezse bos liste."""
     istek = urllib.request.Request(
@@ -764,8 +801,17 @@ def ornekleme_ayarlari(model: str) -> dict:
     return {"temperature": 0.2}
 
 
-def model_akisi(model: str, mesajlar: list[dict], baglam: int, dusun: bool = False, araclar: bool = True):
-    """Ollama'dan gelen akis parcalarini sirayla verir."""
+def model_akisi(model: str, mesajlar: list[dict], baglam: int, dusun: bool = False, araclar: bool = True,
+                prefill: str | None = None):
+    """Ollama'dan gelen akis parcalarini sirayla verir.
+
+    prefill: verilirse istegin sonuna assistant mesaji olarak eklenir ve model bu metnin devamini uretir (gelen
+    cevap prefill'i icermez). Olculdu (Ollama 0.40, qwen3.6): think acikken Ollama prefill'in onune bos dusunme
+    blogu koyar, yani model dusunmeden devam eder. think kapaliyken bu blogu koymaz; sistem istemi ve araclar
+    olmadan model cogu kez 1-4 belirtecte durdu (ajanin istemiyle 4/4 devam etti). model_akisi_ham blogu hep koyar.
+    """
+    if prefill:
+        mesajlar = [*mesajlar, {"role": "assistant", "content": prefill}]
     govde = json.dumps({
         "model": model,
         "messages": mesajlar,
@@ -793,6 +839,183 @@ def model_akisi(model: str, mesajlar: list[dict], baglam: int, dusun: bool = Fal
         if hata.code == 404:
             ayrinti += f"\nModeli indirmek icin: ollama pull {model}"
         raise ModelHatasi(ayrinti) from hata
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as hata:
+        raise ModelHatasi(
+            f"Ollama'ya ulasilamadi ({OLLAMA_ADRESI}). Ollama calisiyor mu?\n{hata}") from hata
+
+
+# Qwen3.5/3.6 sohbet sablonu (Ollama'nin qwen3.5 isleyicisi). Dogrulandi: arac + sistem istemi icin belirtec sayisi
+# /api/chat ile ayni (282 = 282) ve sicaklik 0'da ilk 60 belirtec birebir ayni; arac blogu sistem metninden once gelir.
+QWEN_ARAC_TALIMATI = """If you choose to call a function ONLY reply in the following format with NO suffix:
+
+<tool_call>
+<function=example_function_name>
+<parameter=example_parameter_1>
+value_1
+</parameter>
+<parameter=example_parameter_2>
+This is the value for the second parameter
+that can span
+multiple lines
+</parameter>
+</function>
+</tool_call>
+
+<IMPORTANT>
+Reminder:
+- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags
+- Required parameters MUST be specified
+- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after
+- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls
+</IMPORTANT>"""
+BOS_DUSUNCE = "<think>\n\n</think>\n\n"
+
+
+def _ollama_arac_json(arac: dict) -> str:
+    """Arac tanimini Ollama'nin istemde yazdigi bicimde verir: required properties'ten once, bossa hic yok.
+
+    Dogrulandi: bu bicimde ajanin 7 aracli istemi /api/chat ile ayni belirtec sayisini (975) ve ayni ciktiyi verir.
+    """
+    fonk = arac.get("function", {})
+    p = fonk.get("parameters", {})
+    parametreler = {"type": p.get("type", "object"),
+                    **{k: v for k, v in p.items() if k not in ("type", "required", "properties")},
+                    **({"required": p["required"]} if p.get("required") else {}),
+                    "properties": {ad: {k: o[k] for k in ("type", "items", "description", "enum") if k in o}
+                                   for ad, o in p.get("properties", {}).items()}}
+    return json.dumps({"type": arac.get("type", "function"),
+                       "function": {"name": fonk.get("name"), "description": fonk.get("description", ""),
+                                    "parameters": parametreler}}, ensure_ascii=False)
+
+
+def _qwen_arac_cagrisi(cagri: dict) -> str:
+    fonk = cagri.get("function", {})
+    argumanlar = fonk.get("arguments") or {}
+    if isinstance(argumanlar, str):
+        argumanlar = json.loads(argumanlar or "{}")
+    parametreler = "".join(
+        f"<parameter={ad}>\n{deger if isinstance(deger, str) else json.dumps(deger, ensure_ascii=False)}\n</parameter>\n"
+        for ad, deger in argumanlar.items())
+    return f"<tool_call>\n<function={fonk.get('name', '')}>\n{parametreler}</function>\n</tool_call>"
+
+
+def qwen_istemi(mesajlar: list[dict], araclar: list[dict] | None, prefill: str | None = None,
+                dusun: bool = False) -> str:
+    """/api/generate (raw) icin Qwen sohbet istemi; sonu assistant'in cevabinin baslangicidir.
+
+    Prefill, /api/chat'in think acikken yaptigi gibi bos dusunme blogundan sonra gelir (model dusunmez).
+    Onceki turlarin dusunceleri istemi eklenmez.
+    """
+    parcalar = []
+    sistem = next((m["content"] for m in mesajlar if m.get("role") == "system"), "")
+    if araclar:
+        tanim = "\n".join(_ollama_arac_json(a) for a in araclar)
+        arac_blogu = (f"# Tools\n\nYou have access to the following functions:\n\n<tools>\n{tanim}\n</tools>\n\n"
+                      f"{QWEN_ARAC_TALIMATI}")
+        sistem = f"{arac_blogu}\n\n{sistem}" if sistem else arac_blogu
+    if sistem:
+        parcalar.append(f"<|im_start|>system\n{sistem}<|im_end|>\n")
+    # think acikken son kullanici mesajindan sonraki assistant cevaplari dusunce bloguyla baslar (bossa da)
+    son_kullanici = max((i for i, m in enumerate(mesajlar) if m.get("role") == "user"), default=-1)
+    onceki_arac = False
+    for sira, m in enumerate(mesajlar):
+        rol = m.get("role")
+        if rol == "system":
+            continue
+        if rol == "tool":
+            if not onceki_arac:
+                parcalar.append("<|im_start|>user")
+            parcalar.append(f"\n<tool_response>\n{m.get('content', '')}\n</tool_response>")
+            onceki_arac = True
+            continue
+        if onceki_arac:
+            parcalar.append("<|im_end|>\n")
+            onceki_arac = False
+        if rol == "assistant":
+            govde = m.get("content") or ""
+            cagrilar = "\n".join(_qwen_arac_cagrisi(c) for c in m.get("tool_calls") or [])
+            if cagrilar:
+                govde = f"{govde}\n\n{cagrilar}" if govde else cagrilar
+            if dusun and sira > son_kullanici:
+                govde = f"<think>\n{(m.get('thinking') or '').strip()}\n</think>\n\n{govde}"
+            parcalar.append(f"<|im_start|>assistant\n{govde}<|im_end|>\n")
+        else:
+            parcalar.append(f"<|im_start|>user\n{m.get('content', '')}<|im_end|>\n")
+    if onceki_arac:
+        parcalar.append("<|im_end|>\n")
+    parcalar.append("<|im_start|>assistant\n")
+    parcalar.append(BOS_DUSUNCE + prefill if prefill else ("<think>\n" if dusun else BOS_DUSUNCE))
+    return "".join(parcalar)
+
+
+def qwen_arac_cagrilarini_coz(metin: str, araclar: list[dict] | None = None) -> tuple[str, list[dict]]:
+    """Ham cevaptaki <tool_call> bloklarini Ollama'nin tool_calls bicimine cevirir; (kalan metin, cagrilar)."""
+    turler = {a["function"]["name"]: a["function"].get("parameters", {}).get("properties", {}) for a in araclar or []}
+    cagrilar = []
+    for blok in re.finditer(r"<tool_call>\s*<function=([^>\n]+)>(.*?)</function>\s*</tool_call>", metin, re.S):
+        ad = blok.group(1).strip()
+        argumanlar = {}
+        for p in re.finditer(r"<parameter=([^>\n]+)>\n?(.*?)\n?</parameter>", blok.group(2), re.S):
+            pad, deger = p.group(1).strip(), p.group(2)
+            if turler.get(ad, {}).get(pad, {}).get("type", "string") != "string":
+                try:
+                    deger = json.loads(deger)
+                except json.JSONDecodeError:
+                    pass
+            argumanlar[pad] = deger
+        cagrilar.append({"function": {"name": ad, "arguments": argumanlar}})
+    kalan = metin.split("<tool_call>", 1)[0].rstrip() if cagrilar else metin
+    return kalan, cagrilar
+
+
+def model_akisi_ham(model: str, mesajlar: list[dict], baglam: int, dusun: bool = False, araclar: bool = True,
+                    prefill: str | None = None):
+    """model_akisi ile ayni parcalari verir, ama istemi kendisi kurup /api/generate (raw) ile ister.
+
+    Prefill'in onune think kapaliyken de bos dusunme blogu koyar (/api/chat koymaz, model erken durabilir).
+    Yalniz Qwen sablonu; arac cagrilari metinden cozulur ve son parcada tool_calls olarak gelir.
+    """
+    tanimlar = ollama_araclari() if araclar else None
+    govde = json.dumps({
+        "model": model, "prompt": qwen_istemi(mesajlar, tanimlar, prefill, bool(dusun)), "raw": True,
+        "stream": True, "options": {"num_ctx": baglam, **ornekleme_ayarlari(model)},
+    }).encode("utf-8")
+    istek = urllib.request.Request(f"{OLLAMA_ADRESI}/api/generate", govde, {"Content-Type": "application/json"})
+    dusunuyor = bool(dusun) and not prefill
+    metin, gonderilen = "", 0
+    try:
+        with urllib.request.urlopen(istek, timeout=900) as yanit:
+            for satir in yanit:
+                if not satir.strip():
+                    continue
+                parca = json.loads(satir)
+                if parca.get("error"):
+                    raise ModelHatasi(parca["error"])
+                yeni = parca.get("response", "")
+                if dusunuyor:
+                    dus, ayrac, yeni = yeni.partition("</think>")
+                    if dus:
+                        yield {"message": {"role": "assistant", "thinking": dus}}
+                    if ayrac:
+                        dusunuyor = False
+                        yeni = yeni.lstrip("\n")
+                metin += yeni
+                # <tool_call> isareti parca parca gelebilir: sonunu tut, isaretten sonrasini metin olarak gosterme
+                sinir = metin.find("<tool_call>")
+                guvenli = sinir if sinir >= 0 else max(gonderilen, len(metin) - len("<tool_call>"))
+                if guvenli > gonderilen:
+                    yield {"message": {"role": "assistant", "content": metin[gonderilen:guvenli]}}
+                    gonderilen = guvenli
+                if parca.get("done"):
+                    _, cagrilar = qwen_arac_cagrilarini_coz(metin, tanimlar)
+                    if not cagrilar and len(metin) > gonderilen:
+                        yield {"message": {"role": "assistant", "content": metin[gonderilen:]}}
+                    son = {k: v for k, v in parca.items() if k not in ("response", "context")}
+                    son["message"] = {"role": "assistant", "content": "",
+                                      **({"tool_calls": cagrilar} if cagrilar else {})}
+                    yield son
+    except urllib.error.HTTPError as hata:
+        raise ModelHatasi(hata.read().decode("utf-8", errors="replace")) from hata
     except (urllib.error.URLError, TimeoutError, ConnectionError) as hata:
         raise ModelHatasi(
             f"Ollama'ya ulasilamadi ({OLLAMA_ADRESI}). Ollama calisiyor mu?\n{hata}") from hata
@@ -2495,8 +2718,11 @@ class Ajan:
     def __init__(self, kok: Path, model: str, otomatik: bool = False,
                  baglam: int = VARSAYILAN_BAGLAM, maks_adim: int = 40, dusunme: bool = True, arayuz=None,
                  gomme_modeli: str | None = None, harita_butce: int = 1000,
-                 korumali: str | None = None):
+                 korumali: str | None = None, yedek_model: str | None = None):
         self.harita_butce = harita_butce  # belirtec; 0 kapatir
+        # Ana model hata / bos yanit / ret verince denenecek model; None veya bos ise yedege gecilmez.
+        self.yedek_model = yedek_model or None
+        self.yedekte = False  # bu sohbette yedege gecildi mi; yeni sohbete (sifirla) kadar yedekle devam edilir
         self._harita_onbellek: dict = {}
         self.dusunme = dusunme
         self.dusun: bool | None = None  # ilk model cagrisinda belirlenir
@@ -2525,6 +2751,8 @@ class Ajan:
         self.sifirla()
 
     def sifirla(self) -> None:
+        self.yedekte = False  # yeni sohbet ana modelle baslar
+        self._yedek_dusunur = self._yedek_ilk = self._yedek_dusunmesiz = False
         kurallar, nedenler = proje_notlari(self.araclar.kok)
         if nedenler and nedenler != getattr(self, "_not_uyarisi", None):
             self._not_uyarisi = nedenler
@@ -3023,12 +3251,63 @@ class Ajan:
         return sonuc
 
     def _modeli_cagir(self) -> dict:
-        icerik, dusunce_acik = "", False
-        arac_cagrilari: list[dict] = []
+        """Ana modeli cagirir; hata, bos yanit veya ret gelirse ayni gecmisle yedek modeli dener.
+
+        Gecis sohbet bazlidir: yedege gecildiyse sohbetin kalan adimlari ve mesajlari da yedekle yapilir (iki model
+        arasinda gidip gelmek, ikisi ekran kartina sigmadiginda her seferinde ~30-35 sn yukleme demekti).
+        Yeni sohbette (sifirla) ana modele donulur.
+        """
         if self.dusun is None:
             self.dusun = self.dusunme and "thinking" in model_yetenekleri(self.model)
+        think = self._think()
+        yedek = self._yedek()
+        if yedek and self.yedekte:
+            return self._akisi_oku(yedek, self._yedek_think(think))
+        try:
+            yanit = self._akisi_oku(self.model, think)
+        except ModelHatasi:
+            if not yedek:
+                raise
+            neden = "hata"
+        else:
+            neden = yedek_nedeni(yanit) if yedek else None
+            if neden is None:
+                return yanit
+        self._cevabi_geri_cek()  # ana modelden akan metin cevap sayilmaz
+        self._yedege_gec(neden)
+        return self._akisi_oku(yedek, self._yedek_think(think))
+
+    def _yedek(self) -> str | None:
+        """Kullanilabilir yedek model; tanimli degilse ya da ana modelle ayniysa None."""
+        return self.yedek_model if self.yedek_model and self.yedek_model != self.model else None
+
+    def _yedege_gec(self, neden: str) -> None:
+        """Sohbeti yedek modele gecirir ve kullaniciya tek satir not dusar."""
+        yedek = self._yedek()
+        neden_tr = {"hata": "hata verdi", "bos": "bos yanit verdi", "ret": "istegi reddetti",
+                    "uzun": "art arda cok uzun dusundu"}[neden]
+        neden_en = {"hata": "failed", "bos": "gave an empty reply", "ret": "declined the request",
+                    "uzun": "kept thinking for too long"}[neden]
+        self.arayuz.uyari(L(f"Ana model {neden_tr}; istek yedek modelle ({yedek}) yeniden calistiriliyor.",
+                            f"The main model {neden_en}; rerunning the request with the fallback model ({yedek})."))
+        self.yedekte = True
+        self._yedek_dusunur = bool(self.dusun) and "thinking" in model_yetenekleri(yedek)
+        self._yedek_ilk, self._yedek_dusunmesiz = True, False
+
+    def _yedek_think(self, think):
+        """Yedek cagrisinin "think" degeri: gecisteki ilk cagri YEDEK_ILK_DUSUNME ile, uzun dusunme kesintisinden
+        sonraki yeniden deneme dusunmeden (Ollama qwen3.6'da "low" seviyesini uygulamiyor), digerleri normal."""
+        ilk, dusunmesiz = self._yedek_ilk, self._yedek_dusunmesiz
+        self._yedek_ilk = self._yedek_dusunmesiz = False
+        if not self._yedek_dusunur or dusunmesiz:
+            return False
+        return YEDEK_ILK_DUSUNME if ilk else think
+
+    def _akisi_oku(self, model: str, think) -> dict:
+        icerik, dusunce_acik = "", False
+        arac_cagrilari: list[dict] = []
         gonderilen = mesajlar_boyutu(self.mesajlar) + len(json.dumps(ollama_araclari(), ensure_ascii=False))
-        akis = model_akisi(self.model, self.mesajlar, self.baglam, self._think())
+        akis = model_akisi(model, self.mesajlar, self.baglam, think)
         dusunce_uzunlugu = 0
         dusunceler: list[str] = []
         for parca in akis:
@@ -3102,17 +3381,32 @@ class Ajan:
                 if adim == self.maks_adim - 3 and adim > 0:
                     self.mesajlar.append({"role": "user", "content": SON_ADIMLAR_NOTU.format(kalan=3)})
                 gecmisi_sigdir(self.mesajlar, self.baglam, sigdirma_butcesi(self.baglam, self.harf_orani))
+                yedekte_miydi = self.yedekte
                 try:
                     yanit = self._modeli_cagir()
                 except DusunmeSiniri:
+                    if self.yedekte and not yedekte_miydi:
+                        # Bu cagrida yedege gecildi: ana modelin kullandigi uzun dusunme haklari yedegin hakkini yemesin.
+                        uzun_dusunme = 0
+                    if not self.yedekte and self._yedek() and uzun_dusunme + 1 >= YEDEK_UZUN_DUSUNME_GECIS:
+                        # Ana model art arda takiliyor: turu durdurmak yerine yedekle devam; sayac yedek icin sifirdan.
+                        self._tek_seferlik_dusunme = None
+                        self._yedege_gec("uzun")
+                        uzun_dusunme = 0
+                        continue
                     if uzun_dusunme >= MODEL_YENIDEN_DENEME:
                         self.arayuz.hata(L("Model art arda cok uzun dusundu; tur durduruldu.",
                                           "The model kept thinking for too long; the turn was stopped."))
                         return False
                     uzun_dusunme += 1
-                    self._tek_seferlik_dusunme = "low"
-                    self.arayuz.uyari(L("Model cok uzun dusundu; bu adim kisa dusunerek yeniden deneniyor.",
-                                        "The model thought for too long; retrying this step with less thinking."))
+                    if self.yedekte:
+                        self._yedek_dusunmesiz = True  # "low" bu modelde islemiyor: yeniden deneme dusunmeden
+                        self.arayuz.uyari(L("Yedek model cok uzun dusundu; bu adim dusunmeden yeniden deneniyor.",
+                                            "The fallback model thought for too long; retrying this step without thinking."))
+                    else:
+                        self._tek_seferlik_dusunme = "low"
+                        self.arayuz.uyari(L("Model cok uzun dusundu; bu adim kisa dusunerek yeniden deneniyor.",
+                                            "The model thought for too long; retrying this step with less thinking."))
                     self.mesajlar.append({"role": "user", "content": UZUN_DUSUNME_NOTU})
                     continue
                 except ModelHatasi as hata:
@@ -3428,6 +3722,9 @@ def main() -> int:
     ayrac = argparse.ArgumentParser(description=L("Yerel modelle calisan kod ajani", "Airgap: a coding agent for local models"))
     ayrac.add_argument("--dizin", default=".", help=L("proje klasoru (varsayilan: bulunulan klasor)", "project folder (default: current folder)"))
     ayrac.add_argument("--model", default=VARSAYILAN_MODEL, help=L("Ollama model adi", "Ollama model name"))
+    ayrac.add_argument("--yedek-model", default=VARSAYILAN_YEDEK_MODEL,
+                       help=L("ana model hata, bos yanit veya ret verince denenecek Ollama modeli (bos: kapali)",
+                              "Ollama model to retry with when the main model fails, replies empty or declines (empty: off)"))
     ayrac.add_argument("--gorev", help=L("tek gorev calistirip cik", "run one task and exit"))
     ayrac.add_argument("--otomatik", action="store_true",
                        help=L("dosya degisikliklerini ve komutlari onaysiz calistir", "apply file changes and run commands without approval"))
@@ -3451,7 +3748,8 @@ def main() -> int:
         print(L("Klasor bulunamadi: ", "Folder not found: ") + str(kok), file=sys.stderr)
         return 2
     ajan = Ajan(kok, secenek.model, secenek.otomatik, secenek.baglam, secenek.maks_adim,
-                not secenek.dusunmesiz, JsonArayuz() if secenek.sunucu else None, secenek.gomme_modeli, secenek.harita_butce, secenek.korumali)
+                not secenek.dusunmesiz, JsonArayuz() if secenek.sunucu else None, secenek.gomme_modeli, secenek.harita_butce, secenek.korumali,
+                secenek.yedek_model)
     ajan.dusunme_seviyesi = secenek.dusunme_seviyesi
     if secenek.sunucu:
         sunucu(ajan, sohbet_yukle=secenek.sohbet_yukle)

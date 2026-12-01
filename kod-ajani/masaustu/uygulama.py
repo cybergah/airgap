@@ -31,7 +31,7 @@ MASAUSTU = KAYNAK / "masaustu"
 ARAYUZ = MASAUSTU / "arayuz" / "dist"  # React arayuzu (npm run build)
 VERI = Path(os.environ.get("KOD_AJANI_MASAUSTU_VERI") or Path(os.environ.get("APPDATA") or Path.home()) / "kod-ajani" / "masaustu")
 AYAR_DOSYASI = VERI / "ayarlar.json"
-VARSAYILAN_AYAR = {"model": "qwen3.6:35b-a3b", "gomme": "", "dusunme": "", "baglam": 32768, "maks_adim": 40,
+VARSAYILAN_AYAR = {"model": "qwen3.6:35b-a3b", "yedek_model": "qwen3.6-yerel:35b", "gomme": "", "dusunme": "", "baglam": 32768, "maks_adim": 40,
                    "harita_butcesi": 1000, "korumali": False, "korumali_imaj": "python:3.13-slim", "dil": "",
                    "son_klasorler": [], "ayar_surumu": 2}
 GIZLI_AYARLAR = ("son_klasorler", "ayar_surumu")  # panelde gosterilmez, panelden degistirilemez
@@ -271,7 +271,8 @@ class Uygulama:
         a = self.ayar
         argumanlar = ajan_komutu() + ["--sunucu", "--model", str(a["model"]), "--dizin", self.klasor,
                                       "--baglam", str(a["baglam"]), "--maks-adim", str(a["maks_adim"]),
-                                      "--harita-butce", str(a["harita_butcesi"])]
+                                      "--harita-butce", str(a["harita_butcesi"]),
+                                      "--yedek-model", str(a.get("yedek_model") or "")]  # bos: yedek kapali
         if a.get("gomme"):
             argumanlar += ["--gomme-modeli", str(a["gomme"])]
         if a.get("dusunme") in ("low", "medium", "high", "uyarlanir"):
