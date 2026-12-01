@@ -51,6 +51,11 @@
           "default": "qwen3.6:35b-a3b",
           "description": "Ollama model to use."
         },
+        "kodAjani.yedekModel": {
+          "type": "string",
+          "default": "qwen3.6-yerel:35b",
+          "description": "Fallback Ollama model. If the main model fails, replies empty, declines or keeps thinking too long, the chat continues with this model until you start a new chat. Leave empty to turn it off."
+        },
         "kodAjani.dusunmeSeviyesi": {
           "type": "string",
           "default": "",

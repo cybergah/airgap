@@ -19,6 +19,8 @@ export function App() {
   const [proje, setProje] = useState<Proje | null>(null);
   const [projeler, setProjeler] = useState<Proje[]>([]);
   const [model, setModel] = useState("");
+  // Ajanin su an calistigi model (yedege gecince degisir); ajan calismiyorsa null ve ayardaki model gosterilir.
+  const [aktif, setAktif] = useState<{ model: string; yedek: boolean; ana: string } | null>(null);
   const [dilAyari, setDilAyari] = useState("");
   const [saglik, setSaglik] = useState<Saglik>({ ollama: null });
   const [bagli, setBagli] = useState(true);
@@ -42,6 +44,7 @@ export function App() {
       case "klasor":
         if (klasorRef.current !== String(o.klasor)) setDosyalar(null); // baska proje: oneriler yeniden alinir
         klasorRef.current = String(o.klasor);
+        setAktif(null); // klasor degisince ajan yeniden (ana modelle) baslar
         setProje({ klasor: String(o.klasor), ad: String(o.ad) });
         setKlasorYok(false);
         return;
@@ -57,7 +60,14 @@ export function App() {
         return;
       case "model":
         setModel(String(o.model));
+        setAktif(null); // ayar degisti ya da sayfa yeniden baglandi; ajan calisiyorsa aktif_model hemen ardindan gelir
         return;
+      case "aktif_model":
+        setAktif({ model: String(o.model ?? ""), yedek: Boolean(o.yedek), ana: String(o.ana ?? "") });
+        return;
+      case "surec_bitti":
+        setAktif(null);
+        break; // akista hata satiri olarak da gorunsun
       case "dil":
         setDilAyari(String(o.dil ?? ""));
         return;
@@ -187,7 +197,14 @@ export function App() {
               <span className="cip">● telemetry: 0</span>
             </div>
             <div className="flex items-center justify-between gap-2 px-1.5 font-mono text-[10.5px] text-soluk">
-              <span className="truncate" title="model">{model}</span>
+              <span className="flex min-w-0 items-center gap-1.5" title={aktif?.yedek ? t("yedekIpucu", { ana: aktif.ana }) : t("aktifModel")}>
+                <span className={clsx("truncate", aktif?.yedek && "text-uyari")}>{aktif?.model || model}</span>
+                {aktif?.yedek && (
+                  <span className="shrink-0 rounded border border-uyari/50 bg-uyari/10 px-1 py-px text-[9.5px] uppercase tracking-wide text-uyari">
+                    {t("yedekEtiket")}
+                  </span>
+                )}
+              </span>
               <span className={clsx("flex shrink-0 items-center gap-1", saglik.ollama === false && "text-sil")} title={saglik.surum ? `ollama ${saglik.surum}` : undefined}>
                 <span className={clsx("h-1.5 w-1.5 rounded-full", saglik.ollama ? "bg-vurgu shadow-[0_0_6px_#00ff41]" : saglik.ollama === false ? "bg-sil" : "bg-soluk")} />
                 {saglik.ollama === false ? t("ollamaKapali") : t("ollamaAcik")}

@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import queue
 import shutil
 import sys
 import tempfile
@@ -462,6 +463,122 @@ class MasaustuYedekTesti(unittest.TestCase):
             self.assertEqual(uyg.ayar["yedek_model"], "gpt-oss:20b")
             uyg.panel_mesaji({"tur": "ayar_kaydet", "ayar": {"yedek_model": 5}})
             self.assertEqual(uyg.ayar["yedek_model"], "gpt-oss:20b", "yanlis turdeki deger alinmaz")
+
+    def argumanlar(self, **ayar):
+        uyg = u.Uygulama()
+        (self.g / "proje").mkdir(exist_ok=True)
+        uyg.klasor = str(self.g / "proje")
+        uyg.ayar = {**uyg.ayar, **ayar}
+        with patch.object(u.subprocess, "Popen") as ac, patch.object(u.threading, "Thread"):
+            self.assertTrue(uyg.ajan_baslat())
+        return ac.call_args[0][0]
+
+    def test_dusunme_kapali_dusunmesiz_baslatir(self):
+        arg = self.argumanlar(dusunme="kapali")
+        self.assertIn("--dusunmesiz", arg)
+        self.assertNotIn("--dusunme-seviyesi", arg)
+        arg = self.argumanlar(dusunme="low")
+        self.assertEqual(arg[arg.index("--dusunme-seviyesi") + 1], "low")
+        self.assertNotIn("--dusunmesiz", arg)
+        arg = self.argumanlar(dusunme="")
+        self.assertNotIn("--dusunmesiz", arg, "varsayilan: modelin kendi ayari")
+        self.assertNotIn("--dusunme-seviyesi", arg)
+
+    def test_gomme_ve_harita_ajana_gecer(self):
+        arg = self.argumanlar(gomme="mxbai-embed-large", harita_butcesi=0)
+        self.assertEqual(arg[arg.index("--gomme-modeli") + 1], "mxbai-embed-large")
+        self.assertEqual(arg[arg.index("--harita-butce") + 1], "0", "0 haritayi kapatir")
+        self.assertNotIn("--gomme-modeli", self.argumanlar(gomme=""), "bos: ajanin varsayilani")
+
+    def test_yeni_alanlar_panelden_kaydedilir(self):
+        uyg = u.Uygulama()
+        with patch.object(uyg, "ajan_kapat"), patch.object(uyg, "yayinla"):
+            uyg.panel_mesaji({"tur": "ayar_kaydet", "ayar": {"gomme": "mxbai-embed-large", "harita_butcesi": 500,
+                                                              "yedek_model": "", "dusunme": "kapali"}})
+            self.assertEqual((uyg.ayar["gomme"], uyg.ayar["harita_butcesi"], uyg.ayar["yedek_model"], uyg.ayar["dusunme"]),
+                             ("mxbai-embed-large", 500, "", "kapali"))
+            uyg.panel_mesaji({"tur": "ayar_kaydet", "ayar": {"harita_butcesi": "500"}})
+            self.assertEqual(uyg.ayar["harita_butcesi"], 500, "metin olarak gelen sayi alinmaz")
+        uyg.panel_mesaji({"tur": "ayar_al", "_kuyruk": (q := queue.Queue())})
+        gonderilen = q.get_nowait()["ayar"]
+        for alan in ("yedek_model", "gomme", "harita_butcesi", "dusunme"):
+            self.assertIn(alan, gonderilen, "panel alani gorebilmeli")
+
+    def test_aktif_model_panele_iletilir_gecmise_yazilmaz(self):
+        uyg = u.Uygulama()
+        q = queue.Queue()
+        uyg.dinleyiciler.append(q)
+
+        def gelenler():
+            sonuc = []
+            while not q.empty():
+                sonuc.append(q.get_nowait())
+            return sonuc
+        uyg.ajan_olayi({"tur": "hazir", "model": ANA, "kok": "/p"})
+        self.assertIn({"tur": "aktif_model", "model": ANA, "yedek": False, "ana": ANA}, gelenler(), "acilista ana model")
+        uyg.ajan_olayi({"tur": "aktif_model", "model": YEDEK, "yedek": True, "ana": ANA})
+        self.assertEqual(gelenler(), [{"tur": "aktif_model", "model": YEDEK, "yedek": True, "ana": ANA}])
+        self.assertNotIn("aktif_model", [o.get("tur") for o in uyg.gecmis], "uygulama yeniden acilinca eski durum gorunmesin")
+        # sayfa yeniden baglaninca: once ayardaki model, hemen ardindan ajanin aktif modeli
+        acilis = queue.Queue()
+        uyg.panel_mesaji({"tur": "acildi", "_kuyruk": acilis})
+        turler = []
+        while not acilis.empty():
+            turler.append(acilis.get_nowait())
+        i = [o.get("tur") for o in turler].index("model")
+        self.assertEqual(turler[i + 1], {"tur": "aktif_model", "model": YEDEK, "yedek": True, "ana": ANA})
+        uyg.ajan_kapat()
+        self.assertIsNone(uyg.aktif, "ajan kapaninca (ayar/klasor degisimi) etiket ayardaki modele doner")
+        uyg.ajan_olayi({"tur": "aktif_model", "model": YEDEK, "yedek": True, "ana": ANA})
+        uyg.ajan_olayi({"tur": "surec_bitti", "metin": "kapandi"})
+        self.assertIsNone(uyg.aktif)
+
+
+class AktifModelOlayiTesti(unittest.TestCase):
+    """Ajan yedege gecince ve yeni sohbette ana modele donunce panele aktif_model olayi yazar."""
+
+    # YedekGecisTesti'nin kurulumu ve yardimcilari (testleri burada yeniden kosulmasin diye miras alinmaz)
+    UZUN = YedekGecisTesti.UZUN
+    akis = YedekGecisTesti.akis
+    dusunen_yedek = YedekGecisTesti.dusunen_yedek
+
+    def setUp(self):
+        YedekGecisTesti.setUp(self)
+        self.cikti = io.StringIO()
+        self.ajan.arayuz = a.JsonArayuz(self.cikti)
+
+    def olaylar(self):
+        return [o for o in map(json.loads, self.cikti.getvalue().splitlines()) if o["tur"] == "aktif_model"]
+
+    def test_yedege_geciste_ve_yeni_sohbette_bildirilir(self):
+        with self.akis({ANA: [metin("I cannot.")], YEDEK: [metin("Tamam.")]}):
+            self.ajan._modeli_cagir()
+        self.assertEqual(self.olaylar(), [{"tur": "aktif_model", "model": YEDEK, "yedek": True, "ana": ANA}])
+        self.ajan.sifirla()
+        self.assertEqual(self.olaylar()[-1], {"tur": "aktif_model", "model": ANA, "yedek": False, "ana": ANA})
+        self.ajan.sifirla()
+        self.assertEqual(len(self.olaylar()), 2, "zaten ana modeldeyse yeniden bildirilmez")
+
+    def test_normal_cevapta_ve_yedekte_kalinca_bildirilmez(self):
+        with self.akis({ANA: [metin("Bitti.")]}):
+            self.ajan._modeli_cagir()
+        self.assertEqual(self.olaylar(), [])
+        self.ajan.yedekte, self.ajan._yedek_dusunur = True, False
+        with self.akis({YEDEK: [metin("Tamam.")]}):
+            self.ajan._modeli_cagir()
+        self.assertEqual(self.olaylar(), [], "yalniz gecis aninda bildirilir")
+
+    def test_uzun_dusunme_gecisinde_bildirilir(self):
+        self.dusunen_yedek()
+        with self.akis({ANA: [self.UZUN, self.UZUN], YEDEK: [arac(), metin("Bitti.")]}):
+            self.assertTrue(self.ajan.tur("isle"))
+        self.assertEqual(self.olaylar(), [{"tur": "aktif_model", "model": YEDEK, "yedek": True, "ana": ANA}])
+
+    def test_terminal_arayuzunde_hata_vermez(self):
+        self.ajan.arayuz = Arayuz()  # aktif_model metodu yok: sessizce atlanir
+        with self.akis({ANA: [metin("I cannot.")], YEDEK: [metin("Tamam.")]}):
+            self.ajan._modeli_cagir()
+        self.ajan.sifirla()
 
 
 if __name__ == "__main__":

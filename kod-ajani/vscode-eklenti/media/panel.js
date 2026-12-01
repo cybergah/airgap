@@ -8,7 +8,8 @@
   const durum = document.getElementById("durum");
   const gonder = document.getElementById("gonder");
   const durBtn = document.getElementById("dur");
-  const model = decodeURIComponent(document.body.dataset.model || "");
+  // Bosta durum satirinda gorunen model; ajan yedek modele gecince (aktif_model) ona gore degisir.
+  let model = decodeURIComponent(document.body.dataset.model || "");
   // Arayüz dili eklentiden gelir (kodAjani.dil); varsayılan İngilizce.
   const DIL = document.body.dataset.dil === "tr" ? "tr" : "en";
   const L = (tr, en) => (DIL === "tr" ? tr : en);
@@ -177,7 +178,14 @@
         sonKart = null;
         mesgulYap(false);
         break;
+      case "aktif_model":
+        model = String(olay.model || "") + (olay.yedek ? L(" · yedek", " · fallback") : "");
+        if (!mesgul) durumYaz();
+        return; // gorunur cikti degil: asama sayaci sifirlanmasin
       case "hazir":
+        if (olay.model) model = String(olay.model); // ajan (yeniden) acildi: ana modelle baslar
+        if (!mesgul) durumYaz();
+        break;
       case "sifirlandi":
       case "mesaj_bitti":
         if (olay.tur === "mesaj_bitti") akisKapat();

@@ -100,9 +100,22 @@ const METINLER = {
   imaj: ["Kutunun imajı", "Sandbox image"],
   dilAyar: ["Arayüz dili", "Interface language"],
   dilOtomatik: ["Sistem dili", "System language"],
+  kapali: ["Kapalı", "Off"],
+  yedekModel: ["Yedek model", "Fallback model"],
+  yedekModelIpucu: [
+    "Ana model hata verir, boş yanıt verir, reddeder ya da art arda çok uzun düşünürse sohbet bu modelle sürer. Boş: kapalı.",
+    "If the main model fails, replies empty, declines or keeps thinking too long, the chat continues with this model. Empty: off.",
+  ],
+  gomme: ["Gömme modeli", "Embedding model"],
+  gommeIpucu: ["Proje içi arama için Ollama modeli. Boş: nomic-embed-text", "Ollama model for project search. Empty: nomic-embed-text"],
+  haritaButcesi: ["Proje haritası (belirteç)", "Repo map (tokens)"],
+  haritaButcesiIpucu: ["Modele gönderilen proje özeti için bütçe. 0: kapalı.", "Budget for the project outline sent to the model. 0: off."],
   // durum
   ollamaAcik: ["ollama çalışıyor", "ollama online"],
   ollamaKapali: ["ollama kapalı", "ollama offline"],
+  yedekEtiket: ["yedek", "fallback"],
+  yedekIpucu: ["Yedek model çalışıyor (ana model: {ana}). Yeni sohbette ana modele dönülür.", "Running on the fallback model (main model: {ana}). A new chat goes back to the main model."],
+  aktifModel: ["Şu an çalışan model", "Model in use"],
   ollamaKapaliUyari: ["Ollama çalışmıyor. Ollama uygulamasını aç; ajan yerel modeli ona bağlanarak kullanır.", "Ollama is not running. Start the Ollama app; the agent uses the local model through it."],
 } satisfies Record<string, readonly [string, string]>;
 

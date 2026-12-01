@@ -5,6 +5,9 @@ import { Kalkan } from "./Logo";
 
 export type Ayar = {
   model: string;
+  yedek_model: string;
+  gomme: string;
+  harita_butcesi: number;
   dusunme: string;
   maks_adim: number;
   baglam: number;
@@ -34,7 +37,7 @@ function Pencere({ acik, kapat, baslik, children }: { acik: boolean; kapat: () =
         <h2 className="flex-1 text-[15px] font-semibold text-parlak">{baslik}</h2>
         <button type="button" onClick={kapat} className="rounded-md p-1 text-soluk transition hover:bg-yuzey-2 hover:text-metin" aria-label={t("kapat")}><X size={16} /></button>
       </div>
-      <div className="px-5 py-4">{children}</div>
+      <div className="max-h-[calc(90vh-4rem)] overflow-y-auto px-5 py-4">{children}</div>
     </dialog>
   );
 }
@@ -51,16 +54,34 @@ export function AyarPenceresi({ ayar, kapat, kaydet }: { ayar: Ayar | null; kapa
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            kaydet({ ...taslak, model: taslak.model.trim() || ayar!.model });
+            kaydet({
+              ...taslak,
+              model: taslak.model.trim() || ayar!.model,
+              yedek_model: (taslak.yedek_model ?? "").trim(),
+              gomme: (taslak.gomme ?? "").trim(),
+            });
           }}
         >
           <Etiket ad={t("model")} ipucu={t("modelIpucu")}>
             <input className="girdi font-mono" value={taslak.model} onChange={(e) => alan("model", e.target.value)} />
           </Etiket>
+          <Etiket ad={t("yedekModel")} ipucu={t("yedekModelIpucu")}>
+            <input className="girdi font-mono" value={taslak.yedek_model ?? ""} placeholder={t("kapali")} onChange={(e) => alan("yedek_model", e.target.value)} />
+          </Etiket>
+          <div className="grid grid-cols-2 gap-3">
+            <Etiket ad={t("gomme")} ipucu={t("gommeIpucu")}>
+              <input className="girdi font-mono" value={taslak.gomme ?? ""} placeholder="nomic-embed-text" onChange={(e) => alan("gomme", e.target.value)} />
+            </Etiket>
+            <Etiket ad={t("haritaButcesi")} ipucu={t("haritaButcesiIpucu")}>
+              <input className="girdi font-mono" type="number" min={0} step={100} value={taslak.harita_butcesi ?? 1000}
+                onChange={(e) => alan("harita_butcesi", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
+            </Etiket>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <Etiket ad={t("dusunme")}>
               <select className="girdi" value={taslak.dusunme} onChange={(e) => alan("dusunme", e.target.value)}>
                 <option value="">{t("varsayilan")}</option>
+                <option value="kapali">{t("kapali")}</option>
                 <option value="low">{t("dusuk")}</option>
                 <option value="medium">{t("orta")}</option>
                 <option value="high">{t("yuksek")}</option>

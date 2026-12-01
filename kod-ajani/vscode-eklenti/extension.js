@@ -63,6 +63,7 @@ class AjanSureci {
     const korumali = [k.globalValue, k.workspaceValue, k.workspaceFolderValue].includes(true);
     return {
       model: a.get("model"),
+      yedekModel: a.get("yedekModel") ?? "qwen3.6-yerel:35b", // bos dize yedegi kapatir
       gomme: a.get("gommeModeli"),
       dusunme: a.get("dusunmeSeviyesi") || "",
       haritaButcesi: a.get("haritaButcesi") ?? 1000,
@@ -94,6 +95,7 @@ class AjanSureci {
     if (a.gomme) argumanlar.push("--gomme-modeli", a.gomme);
     if (["low", "medium", "high", "uyarlanir"].includes(a.dusunme)) argumanlar.push("--dusunme-seviyesi", a.dusunme);
     argumanlar.push("--harita-butce", String(a.haritaButcesi));
+    argumanlar.push("--yedek-model", String(a.yedekModel || "").trim());
     if (a.korumali) argumanlar.push("--korumali", a.korumaliImaj);
     if (this.sohbetVar()) argumanlar.push("--sohbet-yukle");
     const surec = cp.spawn(a.python, argumanlar, {
@@ -167,7 +169,8 @@ class SohbetPaneli {
     // Kalıcı sohbet: panel olayları proje başına VS Code'un workspaceState'inde (yalnız bu bilgisayarda).
     const kayitli = (context.workspaceState || BOS_DEPO).get(GECMIS_ANAHTARI, []);
     this.gecmis = Array.isArray(kayitli) && kayitli.length
-      ? [...kayitli, { tur: "tur_bitti", basarili: false }, { tur: "ayrac", metin: L("Önceki oturum · ajan bu sohbeti hatırlıyor", "Previous session · the agent remembers this chat") }]
+      // Onceki oturumun yedek model bilgisi atilir: yeni ajan sureci ana modelle baslar.
+      ? [...kayitli.filter((o) => o && o.tur !== "aktif_model"), { tur: "tur_bitti", basarili: false }, { tur: "ayrac", metin: L("Önceki oturum · ajan bu sohbeti hatırlıyor", "Previous session · the agent remembers this chat") }]
       : [];
     this.fark = new FarkIcerigi();
     this.sonFark = null;

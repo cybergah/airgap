@@ -2367,6 +2367,10 @@ class JsonArayuz:
         """Son akan metin cevap degil, arac cagrisindan onceki nottu."""
         self.yaz("ara_not")
 
+    def aktif_model(self, model: str, yedek: bool, ana: str) -> None:
+        """Ajanin su an hangi modelle calistigi (yedege gecis / yeni sohbette ana modele donus)."""
+        self.yaz("aktif_model", model=model, yedek=yedek, ana=ana)
+
     def arac(self, ad: str, arg: dict) -> None:
         self.yaz("arac", ad=ad, arg=arg)
 
@@ -2751,8 +2755,10 @@ class Ajan:
         self.sifirla()
 
     def sifirla(self) -> None:
-        self.yedekte = False  # yeni sohbet ana modelle baslar
+        yedekteydi, self.yedekte = self.yedekte, False  # yeni sohbet ana modelle baslar
         self._yedek_dusunur = self._yedek_ilk = self._yedek_dusunmesiz = False
+        if yedekteydi:
+            self._aktif_model_bildir()
         kurallar, nedenler = proje_notlari(self.araclar.kok)
         if nedenler and nedenler != getattr(self, "_not_uyarisi", None):
             self._not_uyarisi = nedenler
@@ -3293,6 +3299,13 @@ class Ajan:
         self.yedekte = True
         self._yedek_dusunur = bool(self.dusun) and "thinking" in model_yetenekleri(yedek)
         self._yedek_ilk, self._yedek_dusunmesiz = True, False
+        self._aktif_model_bildir()
+
+    def _aktif_model_bildir(self) -> None:
+        """Paneldeki model etiketi icin: ajan su an ana modelle mi yedekle mi calisiyor."""
+        if hasattr(self.arayuz, "aktif_model"):
+            yedek = self._yedek() if self.yedekte else None
+            self.arayuz.aktif_model(model=yedek or self.model, yedek=bool(yedek), ana=self.model)
 
     def _yedek_think(self, think):
         """Yedek cagrisinin "think" degeri: gecisteki ilk cagri YEDEK_ILK_DUSUNME ile, uzun dusunme kesintisinden

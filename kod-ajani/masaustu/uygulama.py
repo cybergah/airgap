@@ -150,6 +150,7 @@ class Uygulama:
         self.surec: subprocess.Popen | None = None
         self.mesgul = False
         self.saglik = {"tur": "saglik", "ollama": None}
+        self.aktif: dict | None = None  # ajanin su an calistigi model (ana/yedek); gecmise yazilmaz
         klasorler = [k for k in self.ayar.get("son_klasorler", []) if os.path.isdir(k)]
         if klasorler:
             self.klasor_ac(klasorler[0], yayinla=False)
@@ -199,6 +200,15 @@ class Uygulama:
             return
         if tur == "surec_bitti":
             self.mesgul = False
+            self.aktif = None
+        if tur in ("hazir", "aktif_model"):
+            # Ajan acilista ana modelle baslar; yedege gecince / yeni sohbette ana modele donunce bildirir.
+            # Gecmise yazilmaz: uygulama yeniden acilinca eski bir yedek durumu etikette gorunmesin.
+            ana = str(olay.get("ana") or olay.get("model") or "")
+            self.aktif = {"tur": "aktif_model", "model": str(olay.get("model") or ana), "yedek": bool(olay.get("yedek")), "ana": ana}
+            self.yayinla(self.aktif, kaydet=False)
+            if tur == "aktif_model":
+                return
         if tur == "degisiklik":
             olay = {k: v for k, v in olay.items() if k not in ("eski", "yeni")}  # panel farki gosterir
         self.yayinla(olay)
@@ -277,6 +287,8 @@ class Uygulama:
             argumanlar += ["--gomme-modeli", str(a["gomme"])]
         if a.get("dusunme") in ("low", "medium", "high", "uyarlanir"):
             argumanlar += ["--dusunme-seviyesi", a["dusunme"]]
+        elif a.get("dusunme") == "kapali":
+            argumanlar.append("--dusunmesiz")
         if a.get("korumali"):
             argumanlar += ["--korumali", str(a.get("korumali_imaj") or "python:3.13-slim")]
         if any(o.get("tur") == "kullanici" for o in self.gecmis):
@@ -325,6 +337,7 @@ class Uygulama:
 
     def ajan_kapat(self) -> None:
         surec, self.surec = self.surec, None
+        self.aktif = None
         if surec and surec.poll() is None:
             try:
                 surec.stdin.close()
@@ -343,6 +356,8 @@ class Uygulama:
                 q.put({"tur": "klasor_yok"})
             q.put(self.projeler_olayi())
             q.put({"tur": "model", "model": self.ayar["model"]})
+            if self.aktif:
+                q.put(self.aktif)
             q.put({"tur": "dil", "dil": self.dil()})
             q.put(self.saglik)
             for olay in list(self.gecmis):

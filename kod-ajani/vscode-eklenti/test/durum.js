@@ -140,6 +140,21 @@ gonder({ tur: "tur_bitti", basarili: true });
 assert.strictEqual(durum.textContent, "gpt-oss:20b");
 assert.strictEqual(ogeler.gonder.disabled, false);
 assert.ok(zamanlayicilar.every((f) => f === null), "tur bitince sayac durur");
+
+// Aktif model: ajan yedege gecince bosta durum satiri yedegi gosterir; ajan yeniden acilinca ana modele doner.
+gonder({ tur: "aktif_model", model: "qwen3.6-yerel:35b", yedek: true, ana: "gpt-oss:20b" });
+assert.strictEqual(durum.textContent, "qwen3.6-yerel:35b · yedek", "yedek etiketi");
+gonder({ tur: "kullanici", metin: "devam" });
+assert.strictEqual(durum.textContent, "Model çalışıyor · 0 sn", "calisirken sayac gorunur");
+gonder({ tur: "aktif_model", model: "qwen3.6-yerel:35b", yedek: true, ana: "gpt-oss:20b" });
+assert.strictEqual(durum.textContent, "Model çalışıyor · 0 sn", "calisirken gelen aktif_model sayaci bozmaz");
+gonder({ tur: "tur_bitti", basarili: true });
+assert.strictEqual(durum.textContent, "qwen3.6-yerel:35b · yedek", "tur bitince yedek etiketi kalir");
+gonder({ tur: "aktif_model", model: "gpt-oss:20b", yedek: false, ana: "gpt-oss:20b" });
+assert.strictEqual(durum.textContent, "gpt-oss:20b", "yeni sohbette ana modele donus");
+gonder({ tur: "aktif_model", model: "qwen3.6-yerel:35b", yedek: true, ana: "gpt-oss:20b" });
+gonder({ tur: "hazir", model: "gpt-oss:20b", kok: "/p" });
+assert.strictEqual(durum.textContent, "gpt-oss:20b", "ajan yeniden acilinca ana model");
 // English is the default when the extension does not say otherwise.
 {
   const o2 = Object.fromEntries(["akis", "girdi", "form", "durum", "gonder", "dur"].map((id) => [id, new Oge("div")]));

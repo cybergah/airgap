@@ -37,7 +37,7 @@ const vscodeTaklidi = {
   },
   workspace: {
     workspaceFolders: [{ uri: { scheme: "file", fsPath: kok } }],
-    getConfiguration: () => ({ get: (k) => ({ model: "sahte", python: "python", ajanYolu: "", baglam: 4096, maksAdim: 5 }[k]) }),
+    getConfiguration: () => ({ get: (k) => ({ model: "sahte", yedekModel: "", python: "python", ajanYolu: "", baglam: 4096, maksAdim: 5 }[k]) }),
     registerTextDocumentContentProvider: () => ({ dispose() {} }),
     onDidChangeConfiguration: () => ({ dispose() {} }),
   },
