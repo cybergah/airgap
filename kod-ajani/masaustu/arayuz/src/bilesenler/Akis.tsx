@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
 import clsx from "clsx";
 import {
-  AlertTriangle, Brain, Check, ChevronRight, CircleAlert, FileCode2, FilePen, FileSearch, FolderSearch, FolderTree, Paperclip,
-  RotateCcw, Search, ShieldCheck, SquareTerminal, X,
+  AlertTriangle, Brain, Check, ChevronRight, CircleAlert, FileCode2, FileDiff, FilePen, FileSearch, FolderSearch, FolderTree, History,
+  Paperclip, Redo2, RotateCcw, Search, ShieldCheck, SquareTerminal, Undo2, X,
 } from "lucide-react";
-import type { Oge, Onay, OnayDurumu } from "../durum";
+import { tekilDurum, type Oge, type Onay, type OnayDurumu } from "../durum";
 import { useT, type Anahtar } from "../dil";
 import { Markdown } from "./Markdown";
 import { Fark } from "./Fark";
@@ -15,6 +15,9 @@ export type Eylemler = {
   geriAl: (o: Extract<Oge, { k: "geri" }>) => void;
   goster: (yol: string) => void;
   ac: (yol: string) => void; // uygulama icindeki salt okunur goruntuleyicide
+  dosyaGeriAl: (nokta: string, yol: string) => void; // tek dosya: kayda dondur (ya da guvenlik kaydiyla yeniden uygula)
+  noktayaDon: (o: Extract<Oge, { k: "kullanici" }>) => void;
+  incele: (nokta: string, son: string) => void;
 };
 
 const DOSYA_ARACI = new Set(["read_file", "open_file"]);
@@ -50,7 +53,7 @@ export function Akis({ ogeler, eylemler, mesgul }: { ogeler: Oge[]; eylemler: Ey
       satirlar.push(<AracGrubu key={grup[0].n} grup={grup} ac={eylemler.ac} />);
       continue;
     }
-    satirlar.push(<OgeSatiri key={o.n} o={o} eylemler={eylemler} />);
+    satirlar.push(<OgeSatiri key={o.n} o={o} eylemler={eylemler} mesgul={mesgul} />);
     i++;
   }
   return (
@@ -187,12 +190,23 @@ function Kart({ baslik, simge, children, bekliyor, ek }: { baslik: ReactNode; si
   );
 }
 
-function OgeSatiri({ o, eylemler }: { o: Oge; eylemler: Eylemler }) {
+function OgeSatiri({ o, eylemler, mesgul }: { o: Oge; eylemler: Eylemler; mesgul: boolean }) {
   const t = useT();
   switch (o.k) {
     case "kullanici":
       return (
-        <div className="mt-2 flex animate-gir justify-end">
+        <div className="group/mesaj mt-2 flex animate-gir items-start justify-end gap-1.5">
+          {o.nokta && !mesgul && (
+            <button
+              type="button"
+              onClick={() => eylemler.noktayaDon(o)}
+              title={t("noktayaDon")}
+              aria-label={t("noktayaDon")}
+              className="mt-1.5 flex shrink-0 items-center gap-1 rounded-md border border-transparent px-1.5 py-1 font-mono text-[11px] text-soluk opacity-0 transition hover:border-kenar hover:bg-yuzey hover:text-uyari focus:opacity-100 group-hover/mesaj:opacity-100"
+            >
+              <History size={13} />{t("noktayaDon")}
+            </button>
+          )}
           <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md border border-vurgu/20 bg-balon px-4 py-2.5 text-[14.5px] leading-relaxed text-balon-metin shadow-[0_6px_24px_-14px_rgb(0_255_65/0.5)]">{o.metin}</div>
         </div>
       );
@@ -266,23 +280,48 @@ function OgeSatiri({ o, eylemler }: { o: Oge; eylemler: Eylemler }) {
               {t(o.tip === "tur" ? "turDegisti" : "geriAlindiBaslik", { n: o.dosyalar.length })}
             </div>
             <ul className="mb-2.5 space-y-0.5">
-              {o.dosyalar.slice(0, 30).map((f) => (
-                <li key={f.yol} className="flex items-center gap-2 font-mono text-[12px]">
-                  <span className={clsx("w-4 text-center text-[11px] font-bold", f.durum === "A" ? "text-ekle" : f.durum === "D" ? "text-sil" : "text-uyari")}>{f.durum}</span>
-                  {f.durum === "D"
-                    ? <span className="min-w-0 flex-1 truncate">{f.yol}</span>
-                    : <YolDugmesi yol={f.yol} ac={eylemler.ac} className="flex-1" />}
-                  {f.durum !== "D" && <GezgindeGoster yol={f.yol} goster={eylemler.goster} />}
-                </li>
-              ))}
+              {o.dosyalar.slice(0, 30).map((f) => {
+                const tek = tekilDurum(o, f.yol);
+                // Tur kartinda ilk islem "geri al", geri alma kartinda "yeniden uygula"; her tiklamada yer degistirir.
+                const geriAlinacak = (o.tip === "tur") !== tek.ters;
+                const yok = geriAlinacak ? f.durum === "D" : f.durum === "A"; // dosya su an diskte yok
+                return (
+                  <li key={f.yol} className={clsx("group/dosya flex items-center gap-2 font-mono text-[12px]", tek.ters && "opacity-60")}>
+                    <span className={clsx("w-4 text-center text-[11px] font-bold", f.durum === "A" ? "text-ekle" : f.durum === "D" ? "text-sil" : "text-uyari")}>{f.durum}</span>
+                    {yok
+                      ? <span className={clsx("min-w-0 flex-1 truncate", tek.ters && "line-through")}>{f.yol}</span>
+                      : <YolDugmesi yol={f.yol} ac={eylemler.ac} className={clsx("flex-1", tek.ters && "line-through")} />}
+                    {!yok && <GezgindeGoster yol={f.yol} goster={eylemler.goster} />}
+                    {!o.bitti && (
+                      <button
+                        type="button"
+                        disabled={mesgul}
+                        onClick={() => eylemler.dosyaGeriAl(tek.sonraki, f.yol)}
+                        title={`${t(geriAlinacak ? "dosyaGeriAl" : "dosyaYenidenUygula")}: ${f.yol}`}
+                        className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-sans text-[11px] text-soluk transition hover:bg-yuzey-2 hover:text-vurgu disabled:opacity-40"
+                      >
+                        {geriAlinacak ? <Undo2 size={12} /> : <Redo2 size={12} />}
+                        {t(geriAlinacak ? "dosyaGeriAl" : "dosyaYenidenUygula")}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
-            {o.bitti ? (
-              <span className="font-mono text-[11px] text-soluk">{t("geriAlindi")}</span>
-            ) : (
-              <button type="button" className="dugme" onClick={() => eylemler.geriAl(o)}>
-                <RotateCcw size={13} />{t(o.tip === "tur" ? "buTuruGeriAl" : "yenidenUygula")}
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {o.bitti ? (
+                <span className="font-mono text-[11px] text-soluk">{t("geriAlindi")}</span>
+              ) : (
+                <button type="button" className="dugme" disabled={mesgul} onClick={() => eylemler.geriAl(o)}>
+                  <RotateCcw size={13} />{t(o.tip === "tur" ? "buTuruGeriAl" : "yenidenUygula")}
+                </button>
+              )}
+              {o.tip === "tur" && o.son && (
+                <button type="button" className="dugme" onClick={() => eylemler.incele(o.nokta, o.son!)}>
+                  <FileDiff size={13} />{t("gozdenGecir")}
+                </button>
+              )}
+            </div>
           </div>
         </Adim>
       );

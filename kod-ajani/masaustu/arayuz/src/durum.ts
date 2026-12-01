@@ -7,8 +7,12 @@ export type OnayDurumu = "bekliyor" | "e" | "h" | "t" | "kapandi";
 export type Onay = { id: number; soru: string; hepIzin: boolean; durum: OnayDurumu };
 export type Dosya = { yol: string; durum: string };
 
+/** Tur kartinda tek bir dosyanin geri alma durumu: siradaki islem hangi kayda donecek, ve dosya tersine
+ *  cevrildi mi (tur kartinda "geri alindi", geri alma kartinda "yeniden uygulandi"). */
+export type TekilDurum = { sonraki: string; ters: boolean };
+
 export type Oge =
-  | { k: "kullanici"; n: number; metin: string }
+  | { k: "kullanici"; n: number; metin: string; nokta?: string } // nokta: bu mesaja geri donme kaydi
   | { k: "dusunce"; n: number; metin: string }
   | { k: "ajan"; n: number; metin: string }
   | { k: "arac"; n: number; ad: string; hedef: string }
@@ -18,7 +22,18 @@ export type Oge =
   | { k: "sonuc"; n: number; ad: string; metin: string }
   | { k: "uyari" | "hata" | "ayrac"; n: number; metin: string; anahtar?: Anahtar }
   | { k: "baglam"; n: number; parcalar: string[] }
-  | { k: "geri"; n: number; tip: "tur" | "geri"; dosyalar: Dosya[]; nokta: string; bitti?: boolean };
+  | {
+      k: "geri"; n: number; tip: "tur" | "geri"; dosyalar: Dosya[]; nokta: string; bitti?: boolean;
+      son?: string; // tur sonrasi kayit: inceleme nokta..son arasini gosterir
+      tekil?: Record<string, TekilDurum>;
+    };
+
+const KAYIT = /^[0-9a-f]{40}$/;
+
+/** Dosya satirinin su anki durumu (hic dokunulmadiysa kartin kendi kaydi). */
+export function tekilDurum(o: Extract<Oge, { k: "geri" }>, yol: string): TekilDurum {
+  return o.tekil?.[yol] ?? { sonraki: o.nokta, ters: false };
+}
 
 export type Durum = {
   ogeler: Oge[];
@@ -130,11 +145,36 @@ export function indirge(d: Durum, olay: Olay | { tur: "_sifirla" } | { tur: "_on
     }
     case "tur_bitti": {
       let ogeler = onaylariKapat(d.ogeler);
+      const nokta = s(o.nokta);
+      if (KAYIT.test(nokta)) {
+        // Turu baslatan kullanici mesaji bu kayitla "bu noktaya geri don" secenegi alir.
+        for (let i = ogeler.length - 1; i >= 0; i--) {
+          const x = ogeler[i];
+          if (x.k !== "kullanici") continue;
+          if (!x.nokta) ogeler = [...ogeler.slice(0, i), { ...x, nokta }, ...ogeler.slice(i + 1)];
+          break;
+        }
+      }
       const ds = dosyalar(o.dosyalar);
       if (o.nokta && ds.length) {
-        ogeler = [...ogeler, { k: "geri", n, tip: "tur", dosyalar: ds, nokta: s(o.nokta) }];
+        const son = s(o.son);
+        ogeler = [...ogeler, { k: "geri", n, tip: "tur", dosyalar: ds, nokta, ...(KAYIT.test(son) ? { son } : {}) }];
       }
       return { ...d, ogeler, mesgul: false, sayac: n, sonCikti: simdi };
+    }
+    case "dosya_geri_alindi": {
+      // Istegi yapan kart: o dosyanin siradaki kaydi istekteki kayit olan en yeni kart.
+      const yol = s(o.yol);
+      const istenen = s(o.nokta);
+      for (let i = d.ogeler.length - 1; i >= 0; i--) {
+        const x = d.ogeler[i];
+        if (x.k !== "geri" || !x.dosyalar.some((f) => f.yol === yol)) continue;
+        const simdiki = tekilDurum(x, yol);
+        if (simdiki.sonraki !== istenen) continue;
+        const yeni = { ...x, tekil: { ...x.tekil, [yol]: { sonraki: s(o.guvenlik), ters: !simdiki.ters } } };
+        return { ...d, ogeler: [...d.ogeler.slice(0, i), yeni, ...d.ogeler.slice(i + 1)], sayac: n };
+      }
+      return d;
     }
     case "geri_alindi": {
       const nokta = s(o.nokta);

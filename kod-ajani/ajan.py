@@ -1719,6 +1719,49 @@ class GeriAlma:
                 break
             ust = ust.parent
 
+    def dosyayi_dondur(self, nokta: str, yol: str) -> tuple[str, dict]:
+        """Tek dosyayi kayittaki haline getirir (kayitta yoksa siler); once o anki durumu kaydeder.
+
+        Yalniz kayittan bu yana degismis bir dosya kabul edilir: boylece .git, atlanan klasorler ya da proje
+        disi bir yol verilemez. Donen guvenlik kaydiyla ayni islem tekrarlanirsa dosya geri gelir (yeniden uygula).
+        """
+        degisenler = self.farklar(nokta)
+        fark = next((f for f in degisenler if f["yol"] == yol), None)
+        if fark is None:
+            raise GeriAlmaHatasi(f"bu kayittan beri degismemis: {yol}")
+        guvenlik = self.nokta_al("dosya geri alma oncesi: " + yol[:60])
+        if fark["durum"] == "A":
+            self._eklenen_sil(yol)
+        else:
+            self._git("restore", f"--source={nokta}", "--worktree", "--", yol)
+        return guvenlik, fark
+
+    def inceleme(self, nokta: str, son: str, dosya_siniri: int = 200, fark_siniri: int = 200_000) -> list[dict]:
+        """Iki kayit arasindaki dosya farklari: [{durum, yol, fark}]; fark @@ ile baslayan birlesik farktir.
+
+        Gizli bilgi tutabilecek dosyanin farki verilmez (gizli=True); ikili dosya ikili=True ile isaretlenir."""
+        self._hazirla()
+        parcalar = self._git("diff", "--name-status", "--no-renames", "-z", nokta, son).split("\0")
+        dosyalar = [{"durum": parcalar[i][0], "yol": parcalar[i + 1]} for i in range(0, len(parcalar) - 1, 2)]
+        sonuc: list[dict] = []
+        for d in dosyalar[:dosya_siniri]:
+            if gizli_mi(d["yol"]):
+                sonuc.append({**d, "fark": "", "gizli": True})
+                continue
+            ham = self._git("diff", "--no-color", "--no-ext-diff", "--no-renames", "-U3", nokta, son, "--", d["yol"])
+            bas = ham.find("\n@@")
+            if bas < 0 and not ham.startswith("@@"):  # ikili dosya ya da yalniz kip degisikligi
+                sonuc.append({**d, "fark": "", "ikili": "Binary files" in ham})
+                continue
+            govde = ham if ham.startswith("@@") else ham[bas + 1:]
+            # UTF-8 olmayan dosya: _git'in surrogateescape karakterleri JSON'da yazilamaz; okunur hale getirilir.
+            govde = govde.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+            kayit = {**d, "fark": govde[:fark_siniri]}
+            if len(govde) > fark_siniri:
+                kayit["kesildi"] = True
+            sonuc.append(kayit)
+        return sonuc
+
 
 # ---------------------------------------------------------------- proje aramasi
 
@@ -2755,6 +2798,10 @@ class Ajan:
         self.sifirla()
 
     def sifirla(self) -> None:
+        # Mesaja geri donme: tur oncesi kayit -> o turdan once hafizadaki mesaj sayisi. Gecmis kirpilsa da
+        # (gecmisi_sigdir mesaj silmez) ve basarisiz tur sondan silinse de bu sinir gecerli kalir.
+        self.tur_sinirlari: dict[str, int] = {}
+        self.tur_sonu: str | None = None  # son turun bitis kaydi (degisiklik incelemesi icin)
         yedekteydi, self.yedekte = self.yedekte, False  # yeni sohbet ana modelle baslar
         self._yedek_dusunur = self._yedek_ilk = self._yedek_dusunmesiz = False
         if yedekteydi:
@@ -2959,10 +3006,11 @@ class Ajan:
     def sohbet_kaydet(self) -> None:
         # Eski turlarin dusuncesi modele bir daha verilmez (sablon yalniz son istekten sonrakini kullanir): kaydedilmez.
         kayit = [{k: v for k, v in m.items() if k != "thinking"} for m in self.mesajlar[1:]]
-        veri = json.dumps({"surum": 1, "mesajlar": kayit}, ensure_ascii=False)
+        turlar = getattr(self, "tur_sinirlari", {})  # mesaja geri donme, uygulama yeniden acilinca da calissin
+        veri = json.dumps({"surum": 1, "mesajlar": kayit, "turlar": turlar}, ensure_ascii=False)
         if len(veri) > SOHBET_DOSYA_SINIRI:  # cok uzun sohbetin yalniz sonu
             gecmisi_sigdir(self.mesajlar, SOHBET_DOSYA_SINIRI // 3)
-            veri = json.dumps({"surum": 1, "mesajlar": self.mesajlar[1:]}, ensure_ascii=False)
+            veri = json.dumps({"surum": 1, "mesajlar": self.mesajlar[1:], "turlar": turlar}, ensure_ascii=False)
         try:
             self.sohbet_dosyasi.parent.mkdir(parents=True, exist_ok=True)
             gecici = self.sohbet_dosyasi.with_suffix(".tmp")
@@ -2985,6 +3033,10 @@ class Ajan:
         if len(gecerli) != len(mesajlar):
             return 0
         self.mesajlar = self.mesajlar[:1] + gecerli
+        turlar = veri.get("turlar") if isinstance(veri, dict) else None
+        if isinstance(turlar, dict):  # eski kayitta yok: o sohbette mesaja geri donulemez
+            self.tur_sinirlari = {k: v for k, v in turlar.items() if isinstance(k, str) and re.fullmatch(r"[0-9a-f]{40}", k)
+                                  and type(v) is int and 1 <= v <= len(self.mesajlar)}
         return len(gecerli)
 
     def sohbet_sil(self) -> None:
@@ -3019,14 +3071,37 @@ class Ajan:
         except GeriAlmaHatasi as hata:
             self.arayuz.uyari(L("Geri alma noktasi alinamadi, bu tur geri alinamaz: ",
                                 "Could not save a checkpoint, this turn cannot be undone: ") + str(hata))
+        sinir = len(self.mesajlar)
+        self.tur_sonu = None
         basarili = self.tur(istek)
         dosyalar: list[dict] = []
         if nokta:
+            self.tur_sinirlari[nokta] = sinir
             try:
                 dosyalar = self.noktalar.farklar(nokta)
+                if dosyalar:  # inceleme bu iki kayit arasini gosterir; sonraki turlar onu degistirmez
+                    self.tur_sonu = self.noktalar.nokta_al("tur sonrasi: " + istek[:60])
             except GeriAlmaHatasi as hata:
                 self.arayuz.uyari(L("Degisen dosyalar okunamadi: ", "Could not read the changed files: ") + str(hata))
         return basarili, nokta, dosyalar
+
+    def dosya_geri_al(self, nokta: str, yol: str) -> tuple[str, dict]:
+        """Tek dosyayi kayda dondurur (ya da donen guvenlik kaydiyla yeniden uygular); modele not dusulur."""
+        guvenlik, fark = self.noktalar.dosyayi_dondur(nokta, yol)
+        self.mesajlar.append({"role": "user", "content": (
+            f"[Note: the user restored {yol} to an earlier state. Read it again before relying on it.]")})
+        return guvenlik, fark
+
+    def noktaya_don(self, nokta: str) -> tuple[str, list[dict]]:
+        """Sohbeti ve proje dosyalarini o turun mesajindan onceki duruma dondurur; once guvenlik kaydi alinir."""
+        sinir = self.tur_sinirlari.get(nokta)
+        if sinir is None:
+            raise GeriAlmaHatasi(L("bu mesajin geri donus kaydi yok", "there is no checkpoint for this message"))
+        guvenlik, dosyalar = self.noktalar.geri_al(nokta)
+        self.mesajlar = self.mesajlar[:max(1, min(sinir, len(self.mesajlar)))]
+        self.tur_sinirlari = {k: v for k, v in self.tur_sinirlari.items() if v < sinir}
+        self.tur_sonu = None
+        return guvenlik, dosyalar
 
     def geri_al(self, nokta: str) -> tuple[str, list[dict]]:
         guvenlik, dosyalar = self.noktalar.geri_al(nokta)
@@ -3595,13 +3670,41 @@ def sunucu(ajan: Ajan, girdi=None, sohbet_yukle: bool = False) -> None:
                     arayuz.hata(L("Geri alinamadi: ", "Could not undo: ") + str(hata))
                     arayuz.yaz("geri_alinamadi", nokta=is_[1])
                 continue
+            if isinstance(is_, tuple) and is_[0] == "dosya_geri_al":
+                _, nokta, yol = is_
+                try:
+                    guvenlik, fark = ajan.dosya_geri_al(nokta, yol)
+                    ajan.sohbet_kaydet()
+                    arayuz.yaz("dosya_geri_alindi", nokta=nokta, yol=yol, guvenlik=guvenlik, durum=fark["durum"])
+                except GeriAlmaHatasi as hata:
+                    arayuz.hata(L(f"{yol} geri alinamadi: ", f"Could not restore {yol}: ") + str(hata))
+                    arayuz.yaz("dosya_geri_alinamadi", nokta=nokta, yol=yol)
+                continue
+            if isinstance(is_, tuple) and is_[0] == "noktaya_don":
+                try:
+                    guvenlik, dosyalar = ajan.noktaya_don(is_[1])
+                    ajan.sohbet_kaydet()
+                    arayuz.yaz("noktaya_donuldu", nokta=is_[1], guvenlik=guvenlik, dosyalar=dosyalar)
+                except GeriAlmaHatasi as hata:
+                    arayuz.hata(L("Bu noktaya donulemedi: ", "Could not go back to this point: ") + str(hata))
+                    arayuz.yaz("noktaya_donulemedi", nokta=is_[1])
+                continue
+            if isinstance(is_, tuple) and is_[0] == "inceleme":
+                _, nokta, son = is_
+                try:
+                    if son is None:  # oturum incelemesi: simdiki durum kaydedilip karsilastirilir
+                        son = ajan.noktalar.nokta_al("inceleme")
+                    arayuz.yaz("inceleme", nokta=nokta, son=son, dosyalar=ajan.noktalar.inceleme(nokta, son))
+                except GeriAlmaHatasi as hata:
+                    arayuz.yaz("inceleme", nokta=nokta, son=son, hata=str(hata))
+                continue
             try:
                 basarili, nokta, dosyalar = ajan.tur_noktali(is_)
             except Exception as hata:  # panel bir hatada sessizce donmasin
                 arayuz.hata(L("Ajan hatasi: ", "Agent error: ") + str(hata))
                 basarili, nokta, dosyalar = False, None, []
             ajan.sohbet_kaydet()
-            arayuz.yaz("tur_bitti", basarili=basarili, nokta=nokta, dosyalar=dosyalar)
+            arayuz.yaz("tur_bitti", basarili=basarili, nokta=nokta, dosyalar=dosyalar, son=ajan.tur_sonu)
 
     if sohbet_yukle:
         ajan.sohbet_yukle()
@@ -3636,6 +3739,14 @@ def sunucu(ajan: Ajan, girdi=None, sohbet_yukle: bool = False) -> None:
             isler.put(("secim", komut))
         elif tur == "geri_al" and re.fullmatch(r"[0-9a-f]{40}", str(komut.get("nokta", ""))):
             isler.put(("geri_al", komut["nokta"]))
+        elif (tur == "dosya_geri_al" and re.fullmatch(r"[0-9a-f]{40}", str(komut.get("nokta", "")))
+              and isinstance(komut.get("yol"), str) and 0 < len(komut["yol"]) <= 1000):
+            isler.put(("dosya_geri_al", komut["nokta"], komut["yol"]))
+        elif tur == "noktaya_don" and re.fullmatch(r"[0-9a-f]{40}", str(komut.get("nokta", ""))):
+            isler.put(("noktaya_don", komut["nokta"]))
+        elif tur == "inceleme" and re.fullmatch(r"[0-9a-f]{40}", str(komut.get("nokta", ""))):
+            son = komut.get("son")
+            isler.put(("inceleme", komut["nokta"], son if re.fullmatch(r"[0-9a-f]{40}", str(son)) else None))
     arayuz.dur.set()
     ajan.araclar.durdur()
     isler.put(None)

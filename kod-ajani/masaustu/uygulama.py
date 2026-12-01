@@ -242,9 +242,38 @@ class Uygulama:
             self.yayinla(self.aktif, kaydet=False)
             if tur == "aktif_model":
                 return
+        if tur == "inceleme":  # yalniz o an bakan sayfa icin; gecmise yazilmaz (buyuk olabilir)
+            self.yayinla(olay, kaydet=False)
+            return
+        if tur == "noktaya_donuldu":
+            self.noktaya_donuldu(olay)
+            return
         if tur == "degisiklik":
             olay = {k: v for k, v in olay.items() if k not in ("eski", "yeni")}  # panel farki gosterir
         self.yayinla(olay)
+
+    def noktaya_donuldu(self, olay: dict) -> None:
+        """Ajan sohbeti ve dosyalari bir mesajdan oncesine dondurdu: panel gecmisi de o mesajdan oncesine
+        kisalir, sayfa bastan cizilir ve geri donulen mesaj yeniden duzenlenebilsin diye mesaj kutusuna konur."""
+        nokta = olay.get("nokta")
+        with self.kilit:
+            bitis = next((i for i, o in enumerate(self.gecmis) if o.get("tur") == "tur_bitti" and o.get("nokta") == nokta), None)
+            kes = None if bitis is None else next(
+                (i for i in range(bitis, -1, -1) if self.gecmis[i].get("tur") == "kullanici"), None)
+            metin = str(self.gecmis[kes].get("metin", "")) if kes is not None else ""
+            if kes is not None:
+                self.gecmis = self.gecmis[:kes]
+            n = len(olay.get("dosyalar") or [])
+            self.gecmis.append({"tur": "uyari", "metin": self.L(
+                f"Sohbet ve proje dosyaları seçilen mesajdan önceki duruma döndürüldü ({n} dosya). Önceki durumun yedeği alındı.",
+                f"The chat and project files went back to before the selected message ({n} file(s)). The previous state was backed up.")})
+            olaylar = list(self.gecmis)
+        self.gecmis_kaydet()
+        self.yayinla({"tur": "temizle"}, kaydet=False)
+        for o in olaylar:
+            self.yayinla(o, kaydet=False)
+        if metin:
+            self.yayinla({"tur": "geri_donuldu", "metin": metin}, kaydet=False)
 
     def gecmis_kaydet(self) -> None:
         if not self.klasor:
@@ -408,8 +437,20 @@ class Uygulama:
             self.ajana({"tur": "onay", "id": m.get("id"), "yanit": m.get("yanit")})
         elif tur == "dur" and self.surec:
             self.ajana({"tur": "dur"})
-        elif tur == "geri_al" and self.surec:
+        elif tur == "geri_al":
+            # Ajan calismiyorsa (uygulama yeniden acildi) baslatilir: eski turlar da geri alinabilsin.
             self.ajana({"tur": "geri_al", "nokta": m.get("nokta")})
+        elif tur in ("noktaya_don", "dosya_geri_al", "inceleme") and re.fullmatch(r"[0-9a-f]{40}", str(m.get("nokta", ""))):
+            if tur != "inceleme" and self.mesgul:
+                self.yayinla({"tur": "uyari", "metin": self.L("Ajan çalışırken geri alınamaz; önce durdur.", "Stop the agent before undoing.")}, kaydet=False)
+            elif tur == "noktaya_don":
+                self.ajana({"tur": "noktaya_don", "nokta": m["nokta"]})
+            elif tur == "dosya_geri_al":
+                if isinstance(m.get("yol"), str) and m["yol"]:
+                    self.ajana({"tur": "dosya_geri_al", "nokta": m["nokta"], "yol": m["yol"]})
+            else:
+                son = str(m.get("son", ""))
+                self.ajana({"tur": "inceleme", "nokta": m["nokta"], "son": son if re.fullmatch(r"[0-9a-f]{40}", son) else None})
         elif tur == "klasor_sec":
             if self.mesgul:
                 self.yayinla({"tur": "uyari", "metin": self.L("Ajan çalışırken klasör değiştirilemez; önce durdur.", "Stop the agent before switching folders.")}, kaydet=False)

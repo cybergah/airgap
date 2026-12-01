@@ -11,7 +11,8 @@ export function farkCoz(fark: string): Satir[] {
   let eski = 0;
   let yeni = 0;
   for (const s of fark.split("\n")) {
-    if (s.startsWith("---") || s.startsWith("+++")) continue;
+    // Bos dize gecerli bir fark satiri degildir (bos baglam satiri " "): git ciktisinin sonundaki satir sonu.
+    if (s === "" || s.startsWith("---") || s.startsWith("+++")) continue;
     const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/.exec(s);
     if (m) {
       eski = Number(m[1]);
@@ -57,7 +58,8 @@ const RENK = {
 
 const SINIR = 600;
 
-export function Fark({ fark }: { fark: string }) {
+/** uzun: yukseklik siniri yok (gozden gecirme ekraninda sayfa kendisi kayar). */
+export function Fark({ fark, uzun = false }: { fark: string; uzun?: boolean }) {
   const t = useT();
   const [yanYana, setYanYana] = useState(false);
   const satirlar = useMemo(() => farkCoz(fark), [fark]);
@@ -85,7 +87,7 @@ export function Fark({ fark }: { fark: string }) {
           ))}
         </div>
       </div>
-      <div className="max-h-[420px] overflow-auto bg-kod font-mono text-[12.5px] leading-[1.55]">
+      <div className={clsx("overflow-auto bg-kod font-mono text-[12.5px] leading-[1.55]", !uzun && "max-h-[420px]")}>
         {!yanYana ? (
           <table className="w-full border-collapse">
             <tbody>

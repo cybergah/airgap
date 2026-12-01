@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type PointerEvent as IsaretciOlayi } from "react";
 import clsx from "clsx";
-import { ArrowUp, CircleStop, Folder, FolderOpen, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sparkles, WifiOff } from "lucide-react";
+import { ArrowUp, CircleStop, FileDiff, Folder, FolderOpen, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sparkles, WifiOff } from "lucide-react";
 import { dinle, gonder, type Olay } from "./baglanti";
 import { BASLANGIC, indirge, type Oge, type Onay, type OnayDurumu } from "./durum";
 import { cevir, DilBaglami, sistemDili, type Dil } from "./dil";
@@ -10,6 +10,7 @@ import { Yazici, type YaziciRef } from "./bilesenler/Yazici";
 import { Kalkan, Yazi } from "./bilesenler/Logo";
 import { DosyaAgaci } from "./bilesenler/DosyaAgaci";
 import { Goruntuleyici, type Sekme } from "./bilesenler/Goruntuleyici";
+import { IncelemePaneli, type Inceleme, type IncelemeDosyasi } from "./bilesenler/IncelemePaneli";
 import { anmaMetni, mesajaEkle } from "./agac";
 
 const SOHBET_GENISLIK_ANAHTARI = "airgap.sohbetGenislik";
@@ -55,6 +56,7 @@ export function App() {
   const [sekmeler, setSekmeler] = useState<Sekme[]>([]);
   const [aktifSekme, setAktifSekme] = useState<string | null>(null);
   const [sohbetGenislik, setSohbetGenislik] = useState(kayitliGenislik);
+  const [inceleme, setInceleme] = useState<Inceleme | null>(null);
   const [tazele, tazeleIste] = useReducer((x: number) => x + 1, 0); // ajan dosya degistirdi: agac ve sekmeler yenilensin
   const sekmelerRef = useRef<Sekme[]>([]);
   sekmelerRef.current = sekmeler;
@@ -76,6 +78,7 @@ export function App() {
           setDosyalar(null);
           setSekmeler([]);
           setAktifSekme(null);
+          setInceleme(null);
         }
         klasorRef.current = String(o.klasor);
         setAktif(null); // klasor degisince ajan yeniden (ana modelle) baslar
@@ -109,8 +112,28 @@ export function App() {
         return;
       case "tur_bitti":
       case "geri_alindi":
+      case "dosya_geri_alindi":
         tazeleIste();
         break; // akista da islenir
+      case "inceleme":
+        // Yalniz bekleyen istegin cevabi alinir (oturum incelemesinde son kaydi ajan belirler).
+        setInceleme((i) => (i && i.yukleniyor && i.nokta === String(o.nokta) && (!i.son || i.son === String(o.son))
+          ? {
+              ...i,
+              yukleniyor: false,
+              son: o.son ? String(o.son) : i.son,
+              dosyalar: Array.isArray(o.dosyalar) ? (o.dosyalar as IncelemeDosyasi[]) : undefined,
+              hata: o.hata ? String(o.hata) : undefined,
+            }
+          : i));
+        return;
+      case "geri_donuldu":
+        // Mesaja geri donuldu: o mesaj duzenlenip yeniden gonderilebilsin diye kutuya geri konur.
+        setGirdi(String(o.metin ?? ""));
+        setInceleme(null);
+        tazeleIste();
+        requestAnimationFrame(() => yaziciRef.current?.odakla());
+        return;
       case "model":
         setModel(String(o.model));
         setAktif(null); // ayar degisti ya da sayfa yeniden baglandi; ajan calisiyorsa aktif_model hemen ardindan gelir
@@ -231,6 +254,25 @@ export function App() {
     hedef.addEventListener("pointercancel", bitir);
   };
   const goruntuleyiciAcik = sekmeler.length > 0;
+
+  // Faz 3: gozden gecirme, dosya bazinda geri alma ve mesaja geri donme
+  const incele = (nokta: string, son: string | undefined, kapsam: Inceleme["kapsam"]) => {
+    setInceleme({ kapsam, nokta, son, yukleniyor: true });
+    void gonder({ tur: "inceleme", nokta, son: son ?? null });
+  };
+  // Sohbetteki ilk degisiklikli turun oncesi: oturum incelemesi buradan bugunku duruma bakar.
+  const oturumBaslangici = durum.ogeler.find((x): x is Extract<Oge, { k: "geri" }> => x.k === "geri" && x.tip === "tur")?.nokta;
+  const noktayaDon = (o: Extract<Oge, { k: "kullanici" }>) => {
+    if (!o.nokta || durum.mesgul) return;
+    const nokta = o.nokta;
+    const ozet = o.metin.length > 300 ? o.metin.slice(0, 300) + "…" : o.metin;
+    setSoru({
+      baslik: t("noktayaDonBaslik"),
+      ayrinti: t("noktayaDonAyrinti", { metin: ozet }),
+      dugme: t("geriDon"),
+      evet: () => void gonder({ tur: "noktaya_don", nokta }),
+    });
+  };
 
   const gonderMesaj = (metin = girdi) => {
     const m = metin.trim();
@@ -373,6 +415,17 @@ export function App() {
             </div>
             <span className="flex-1" />
             {!bagli && <span className="flex items-center gap-1 text-xs text-sil"><WifiOff size={13} />{t("baglantiKoptu")}</span>}
+            {oturumBaslangici && (
+              <button
+                type="button"
+                disabled={durum.mesgul}
+                onClick={() => (inceleme ? setInceleme(null) : incele(oturumBaslangici, undefined, "oturum"))}
+                title={t("incelemeOturum")}
+                className={clsx("dugme", inceleme && "border-vurgu/50 text-parlak")}
+              >
+                <FileDiff size={14} className="text-vurgu" />{t("degisiklikler")}
+              </button>
+            )}
           </header>
 
           {saglik.ollama === false && (
@@ -381,7 +434,9 @@ export function App() {
             </div>
           )}
 
-          <div ref={govdeRef} className="flex min-h-0 flex-1">
+          {inceleme && <IncelemePaneli inceleme={inceleme} kapat={() => setInceleme(null)} ac={(yol) => { setInceleme(null); dosyaAc(yol); }} />}
+          {/* gozden gecirme acikken gizlenir (kaldirilmaz): kapaninca sohbet ve kaydirma yeri yerinde kalir */}
+          <div ref={govdeRef} className={clsx("flex min-h-0 flex-1", inceleme && "hidden")}>
           {goruntuleyiciAcik && (
             <>
               <Goruntuleyici
@@ -419,7 +474,15 @@ export function App() {
             {bos ? (
               <Karsilama proje={proje} klasorYok={klasorYok} t={t} ornek={(m) => { setGirdi(m); yaziciRef.current?.odakla(); }} />
             ) : (
-              <Akis ogeler={durum.ogeler} eylemler={{ onayla, geriAl, goster: (yol) => void gonder({ tur: "goster", yol }), ac: dosyaAc }} mesgul={durum.mesgul} />
+              <Akis ogeler={durum.ogeler} eylemler={{
+                onayla,
+                geriAl,
+                goster: (yol) => void gonder({ tur: "goster", yol }),
+                ac: dosyaAc,
+                dosyaGeriAl: (nokta, yol) => void gonder({ tur: "dosya_geri_al", nokta, yol }),
+                noktayaDon,
+                incele: (nokta, son) => incele(nokta, son, "tur"),
+              }} mesgul={durum.mesgul} />
             )}
           </div>
 
