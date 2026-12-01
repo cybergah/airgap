@@ -170,6 +170,8 @@ const METINLER = {
   uyarlanir: ["İşe göre ayarla", "Adapt to the task"],
   maksAdim: ["En fazla adım", "Max steps"],
   baglam: ["Bağlam (belirteç)", "Context (tokens)"],
+  onDoldurma: ["Ön doldurma (ret döngüsü tedbiri)", "Prefill (refusal-loop guard)"],
+  onDoldurmaIpucu: ["Her isteğin ilk cevabında modelin düşüncesi kısa, teknik bir başlangıçla açılır; gereksiz ret ve kararsızlığı azaltır.", "The model's first reply to each request starts thinking from a short, technical opening; reduces needless refusals and hesitation."],
   korumali: ["Komutları Docker kutusunda çalıştır", "Run commands in a Docker sandbox"],
   korumaliIpucu: ["Ajanın komutları bilgisayarına değil, yalıtılmış bir kutuya erişir.", "The agent's commands reach an isolated container, not your computer."],
   imaj: ["Kutunun imajı", "Sandbox image"],

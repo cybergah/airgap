@@ -11,6 +11,7 @@ export type Ayar = {
   dusunme: string;
   maks_adim: number;
   baglam: number;
+  on_doldurma: boolean;
   korumali: boolean;
   korumali_imaj: string;
   dil: string;
@@ -104,6 +105,13 @@ export function AyarPenceresi({ ayar, kapat, kaydet }: { ayar: Ayar | null; kapa
               <input className="girdi font-mono" type="number" min={2048} step={1024} value={taslak.baglam} onChange={(e) => alan("baglam", Number(e.target.value) || 2048)} />
             </Etiket>
           </div>
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-kenar bg-derin/60 p-3 transition hover:border-vurgu/40">
+            <input type="checkbox" className="mt-0.5 accent-[#00ff41]" checked={taslak.on_doldurma ?? true} onChange={(e) => alan("on_doldurma", e.target.checked)} />
+            <span className="text-[13px]">
+              {t("onDoldurma")}
+              <span className="mt-0.5 block text-xs text-soluk">{t("onDoldurmaIpucu")}</span>
+            </span>
+          </label>
           <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-kenar bg-derin/60 p-3 transition hover:border-vurgu/40">
             <input type="checkbox" className="mt-0.5 accent-[#00ff41]" checked={taslak.korumali} onChange={(e) => alan("korumali", e.target.checked)} />
             <span className="text-[13px]">

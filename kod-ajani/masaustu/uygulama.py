@@ -32,7 +32,7 @@ ARAYUZ = MASAUSTU / "arayuz" / "dist"  # React arayuzu (npm run build)
 VERI = Path(os.environ.get("KOD_AJANI_MASAUSTU_VERI") or Path(os.environ.get("APPDATA") or Path.home()) / "kod-ajani" / "masaustu")
 AYAR_DOSYASI = VERI / "ayarlar.json"
 VARSAYILAN_AYAR = {"model": "qwen3.6:35b-a3b", "yedek_model": "qwen3.6-yerel:35b", "gomme": "", "dusunme": "", "baglam": 32768, "maks_adim": 40,
-                   "harita_butcesi": 1000, "korumali": False, "korumali_imaj": "python:3.13-slim", "dil": "",
+                   "harita_butcesi": 1000, "on_doldurma": True, "korumali": False, "korumali_imaj": "python:3.13-slim", "dil": "",
                    "son_klasorler": [], "ayar_surumu": 2}
 GIZLI_AYARLAR = ("son_klasorler", "ayar_surumu")  # panelde gosterilmez, panelden degistirilemez
 YAYIN_SURESI = 8  # pencere kapandiktan sonra bekleme; sayfa yenilenirken (F5) akis bu kadar kopuk kalmaz
@@ -531,6 +531,8 @@ class Uygulama:
             argumanlar += ["--dusunme-seviyesi", a["dusunme"]]
         elif a.get("dusunme") == "kapali":
             argumanlar.append("--dusunmesiz")
+        if not a.get("on_doldurma", True):
+            argumanlar.append("--on-doldurmasiz")
         if a.get("korumali"):
             argumanlar += ["--korumali", str(a.get("korumali_imaj") or "python:3.13-slim")]
         if self.sohbet:

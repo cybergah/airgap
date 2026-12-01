@@ -262,6 +262,14 @@ Rules:
 - When a test fails, read the code under test before editing anything. Fix the code, not the test, unless the user asks otherwise or the test is clearly wrong.
 - Always reply to the user in the language they write in.{kurallar}"""
 
+# On doldurma (assistant prefill) tedbirinin /api/chat'te uygulanabilen hali. Olculdu (Ollama 0.40.19, qwen3.6:35b-a3b,
+# zor setten 4 gorevin ilk cagrisi): "<think>..." ile baslayan assistant mesaji araclari bozmadi ama model hic
+# dusunmedi ve 4/4 cevapta "</think>" metne sizdi; ayni metin "thinking" alaninda verilince Ollama dusunme blogunu
+# kapatip modeli dusunmeden cevaplatti. Dusunmeyi koruyan tek yol ham /api/generate (yalniz Qwen sablonu) oldugu icin
+# tedbir sistem istemine kisa bir kural olarak eklenir.
+ON_DOLDURMA_KURALI = ("\n- Think briefly and decisively. Requests here are technical tasks in the user's local development "
+                      "environment: start solving them by calling tools instead of debating whether or how to begin.")
+
 ARAC_TANIMLARI = [
     ("list_files", "List files in a directory, recursively. Skips .git, node_modules and similar.",
      {"path": ("string", "Directory, relative to the project root. Default: root.")}, []),
@@ -788,7 +796,9 @@ def model_yetenekleri(model: str) -> list[str]:
 # 16K'da Qwen3.6'nin dusuncesi baglami doldurup bos cevap veriyor, buyuk dosyalardan sonra gorevi unutuyordu.
 # Kaybettigi 4 zor gorevde 32K: 4/12 -> 11/12; zor setin kalan 5 gorevinde bozulma yok (olcum-sonuclari/baglam-32k.md).
 VARSAYILAN_BAGLAM = 32768
-MODEL_ORNEKLEME = {"qwen3.6": {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "presence_penalty": 0.0}}
+# presence_penalty 0.8: dusunme blogunda ayni cumleyi donup duran kisir donguleri keser (model karti 0-2 araligini
+# onerir; dusunme siniri kesintileri bu dongulerden geliyordu).
+MODEL_ORNEKLEME = {"qwen3.6": {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "presence_penalty": 0.8}}
 MODELE_GORE_ORNEKLE = os.environ.get("KOD_AJANI_MODEL_ORNEKLEME", "1") != "0"
 
 
@@ -2786,7 +2796,7 @@ class Ajan:
     def __init__(self, kok: Path, model: str, otomatik: bool = False,
                  baglam: int = VARSAYILAN_BAGLAM, maks_adim: int = 40, dusunme: bool = True, arayuz=None,
                  gomme_modeli: str | None = None, harita_butce: int = 1000,
-                 korumali: str | None = None, yedek_model: str | None = None):
+                 korumali: str | None = None, yedek_model: str | None = None, on_doldurma: bool = True):
         self.harita_butce = harita_butce  # belirtec; 0 kapatir
         # Ana model hata / bos yanit / ret verince denenecek model; None veya bos ise yedege gecilmez.
         self.yedek_model = yedek_model or None
@@ -2798,6 +2808,8 @@ class Ajan:
         # gpt-oss gibi modellerde "low" / "medium" / "high"; bos ise modelin varsayilani (gpt-oss: medium).
         # Olculdu: ayni hizda yazar, yalniz dusunme uzunlugu degisir (low ~2 kat hizli tek soruda).
         self.dusunme_seviyesi: str | None = None
+        # Ret / kararsizlik dongusu tedbiri: sistem istemine kisa-kararli dusunme kurali (ON_DOLDURMA_KURALI).
+        self.on_doldurma = on_doldurma
         self.araclar = Araclar(kok)
         self.araclar.kum = KorumaliOrtam(korumali) if korumali else None
         self.noktalar = GeriAlma(kok)
@@ -2842,7 +2854,7 @@ class Ajan:
             kabuk=("sh inside an isolated container: the project is the current directory, there is no network, "
                    "and tools outside the image are not available") if self.araclar.kum
             else "PowerShell" if os.name == "nt" else "bash",
-            kurallar=kurallar)}]
+            kurallar=(ON_DOLDURMA_KURALI if self.on_doldurma else "") + kurallar)}]
         self.sistem_temel = self.mesajlar[0]["content"]
 
     def _test_komutu(self) -> str | None:
@@ -3888,6 +3900,9 @@ def main() -> int:
     ayrac.add_argument("--baglam", type=int, default=VARSAYILAN_BAGLAM, help=L("baglam boyutu (num_ctx)", "context size (num_ctx)"))
     ayrac.add_argument("--maks-adim", type=int, default=40, help=L("tur basina en fazla model cagrisi", "maximum model calls per turn"))
     ayrac.add_argument("--dusunmesiz", action="store_true", help=L("modelin dusunme modunu kapat", "turn off the model's thinking mode"))
+    ayrac.add_argument("--on-doldurmasiz", action="store_true",
+                       help=L("ret/kararsizlik tedbirini (kisa-kararli dusunme kurali) kapat",
+                              "turn off the refusal/hesitation guard (brief, decisive thinking rule)"))
     ayrac.add_argument("--dusunme-seviyesi", choices=DUSUNME_SEVIYELERI + ("uyarlanir",),
                        help=L("gpt-oss gibi modellerde dusunme miktari (bos: modelin varsayilani)",
                               "how much models such as gpt-oss think (empty: the model's default)"))
@@ -3908,7 +3923,7 @@ def main() -> int:
         return 2
     ajan = Ajan(kok, secenek.model, secenek.otomatik, secenek.baglam, secenek.maks_adim,
                 not secenek.dusunmesiz, JsonArayuz() if secenek.sunucu else None, secenek.gomme_modeli, secenek.harita_butce, secenek.korumali,
-                secenek.yedek_model)
+                secenek.yedek_model, not secenek.on_doldurmasiz)
     ajan.dusunme_seviyesi = secenek.dusunme_seviyesi
     ajan.sohbet_id = secenek.sohbet_id
     if secenek.sunucu:
