@@ -184,6 +184,13 @@ const METINLER = {
     "Satır başına bir ifade. Büyük/küçük harf fark etmez, kelime başından eşleşir (\"heap\" → \"heap'te\").",
     "One term per line. Case-insensitive, matched from the start of a word (\"heap\" → \"heaps\").",
   ],
+  egitimAktar: ["Eğitim Verisi Olarak Dışa Aktar (.jsonl)", "Export as Training Data (.jsonl)"],
+  egitimAktarIpucu: [
+    "Kayıtlı sohbetlerden başarıyla biten, araç kullanan turlar Unsloth / QLoRA sohbet biçiminde yazılır. Sistem istemi sadeleştirilir; kişisel yollar, e-postalar ve anahtar/parola desenleri maskelenir. Paylaşmadan önce dosyaya göz at.",
+    "Turns from saved chats that used tools and finished successfully are written in Unsloth / QLoRA chat format. The system prompt is simplified; personal paths, emails and key/password patterns are masked. Review the file before sharing it.",
+  ],
+  egitimSecim: ["Kaydetme penceresinde hedef dosyayı seç…", "Choose the target file in the save dialog…"],
+  egitimCalisiyor: ["Dışa aktarılıyor…", "Exporting…"],
   anaSecim: ["Ana", "Main"],
   yedekSecim: ["Yedek", "Fallback"],
   modelAnahtari: ["Bu mesajı hangi model çalıştırsın", "Which model runs this message"],

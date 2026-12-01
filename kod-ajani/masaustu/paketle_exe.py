@@ -28,7 +28,7 @@ def main() -> int:
         return 1
     veri = [(BURASI / "arayuz" / "dist", "masaustu/arayuz/dist")]
     komut = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--windowed",
-             "--name", "Airgap", "--icon", str(BURASI / "simge" / "airgap.ico"), "--paths", str(KOK), "--hidden-import", "ajan",
+             "--name", "Airgap", "--icon", str(BURASI / "simge" / "airgap.ico"), "--paths", str(KOK), "--hidden-import", "ajan", "--hidden-import", "egitim_verisi",
              "--distpath", str(KOK.parent / "dist"), "--workpath", str(KOK / "build" / "masaustu"),
              "--specpath", str(KOK / "build")]
     for kaynak, hedef in veri:

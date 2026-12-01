@@ -4261,9 +4261,18 @@ def main() -> int:
                        help=L("komutlari agi kapali Docker kapsayicisinda calistir (imaj belirtilebilir)", "run commands in a network-less Docker container (optionally name the image)"))
     ayrac.add_argument("--sunucu", action="store_true", help=L("eklenti modu: stdin/stdout uzerinden JSON konus", "extension mode: speak JSON over stdin/stdout"))
     ayrac.add_argument("--sohbet-yukle", action="store_true", help=L("sunucu modunda kayitli sohbeti geri yukle", "in extension mode, restore the saved chat"))
+    ayrac.add_argument("--egitim-verisi", metavar="CIKTI.jsonl",
+                       help=L("kayitli sohbetlerdeki basarili turlari egitim verisi olarak disa aktar ve cik "
+                              "(ayrintilar: egitim_verisi.py --help)",
+                              "export successful turns from saved chats as training data and exit "
+                              "(details: egitim_verisi.py --help)"))
     ayrac.add_argument("--sohbet-id", type=_sohbet_kimligi,
                        help=L("masaustu: sohbet basina ayri hafiza dosyasi", "desktop: a separate memory file per chat"))
     secenek = ayrac.parse_args()
+    if secenek.egitim_verisi:
+        import egitim_verisi
+        print(egitim_verisi.ozet_metni(egitim_verisi.disa_aktar(secenek.egitim_verisi)))
+        return 0
 
     kok = Path(secenek.dizin)
     if not kok.is_dir():

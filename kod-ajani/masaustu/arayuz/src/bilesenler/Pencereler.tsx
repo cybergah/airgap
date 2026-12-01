@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import clsx from "clsx";
+import { Download, X } from "lucide-react";
 import { useT } from "../dil";
 import { Kalkan } from "./Logo";
 import { baglamSecenekleri, kelimeleriAyristir, kelimeleriYaz } from "../modelSecimi";
+import { aktarimMesgul, type Aktarim } from "../egitim";
 
 export type Ayar = {
   model: string;
@@ -46,7 +48,9 @@ function Pencere({ acik, kapat, baslik, children }: { acik: boolean; kapat: () =
   );
 }
 
-export function AyarPenceresi({ ayar, kapat, kaydet }: { ayar: Ayar | null; kapat: () => void; kaydet: (a: Partial<Ayar>) => void }) {
+export function AyarPenceresi({ ayar, kapat, kaydet, aktarim, disaAktar }: {
+  ayar: Ayar | null; kapat: () => void; kaydet: (a: Partial<Ayar>) => void; aktarim: Aktarim; disaAktar: () => void;
+}) {
   const t = useT();
   const [taslak, setTaslak] = useState<Ayar | null>(ayar);
   // Ifadeler yazilirken ayristirilmaz (virgul/satir sonu silinmesin); kaydederken listeye cevrilir.
@@ -154,6 +158,18 @@ export function AyarPenceresi({ ayar, kapat, kaydet }: { ayar: Ayar | null; kapa
               <input className="girdi font-mono" value={taslak.korumali_imaj} onChange={(e) => alan("korumali_imaj", e.target.value)} />
             </Etiket>
           )}
+          <div className="space-y-2 rounded-xl border border-kenar bg-derin/60 p-3">
+            <button type="button" className="dugme w-full justify-center" onClick={disaAktar} disabled={aktarimMesgul(aktarim)}>
+              <Download size={15} />{t("egitimAktar")}
+            </button>
+            <span className="block text-xs text-soluk">{t("egitimAktarIpucu")}</span>
+            {aktarim.durum !== "bos" && aktarim.durum !== "iptal" && (
+              <span role="status" className={clsx("block whitespace-pre-wrap break-words text-xs",
+                aktarim.durum === "hata" ? "text-sil" : aktarim.durum === "bitti" ? "text-vurgu" : "text-soluk")}>
+                {"metin" in aktarim ? aktarim.metin : aktarim.durum === "secim" ? t("egitimSecim") : t("egitimCalisiyor")}
+              </span>
+            )}
+          </div>
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" className="dugme" onClick={kapat}>{t("vazgec")}</button>
             <button type="submit" className="dugme-ana">{t("kaydet")}</button>

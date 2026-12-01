@@ -14,6 +14,7 @@ import { IncelemePaneli, type Inceleme, type IncelemeDosyasi } from "./bilesenle
 import { SohbetListesi, type SohbetOzeti } from "./bilesenler/SohbetListesi";
 import { kisayol } from "./kisayol";
 import { anmaMetni, mesajaEkle } from "./agac";
+import { AKTARIM_BOS, aktarimOlayi, type Aktarim } from "./egitim";
 import { etkinSecim, mesajKomutu, secimCoz, yenidenDeneKomutu, type ModelSecimi } from "./modelSecimi";
 
 const SOHBET_GENISLIK_ANAHTARI = "airgap.sohbetGenislik";
@@ -56,6 +57,7 @@ export function App() {
   // Ajanin su an calistigi model (yedege gecince degisir); ajan calismiyorsa null ve ayardaki model gosterilir.
   const [aktif, setAktif] = useState<{ model: string; yedek: boolean; ana: string; turIci: boolean } | null>(null);
   const [yedekModel, setYedekModel] = useState("");
+  const [aktarim, setAktarim] = useState<Aktarim>(AKTARIM_BOS);
   // Mesaj kutusundaki Ana / Yedek anahtari: "yedek" iken istek ana modele hic ugramaz.
   const [secim, setSecimHam] = useState<ModelSecimi>(kayitliSecim);
   const setSecim = (s: ModelSecimi) => {
@@ -158,6 +160,9 @@ export function App() {
         setModel(String(o.model));
         if (o.yedek_model !== undefined) setYedekModel(String(o.yedek_model ?? ""));
         setAktif(null); // ayar degisti ya da sayfa yeniden baglandi; ajan calisiyorsa aktif_model hemen ardindan gelir
+        return;
+      case "egitim_aktarim":
+        setAktarim((a) => aktarimOlayi(a, o));
         return;
       case "aktif_model":
         setAktif({ model: String(o.model ?? ""), yedek: Boolean(o.yedek), ana: String(o.ana ?? ""), turIci: Boolean(o.tur_ici) });
@@ -608,7 +613,13 @@ export function App() {
           </div>
         </main>
 
-        <AyarPenceresi ayar={ayar} kapat={() => setAyar(null)} kaydet={(a) => { void gonder({ tur: "ayar_kaydet", ayar: a }); setAyar(null); }} />
+        <AyarPenceresi
+          ayar={ayar}
+          kapat={() => { setAyar(null); setAktarim((a) => (a.durum === "bitti" || a.durum === "hata" ? AKTARIM_BOS : a)); }}
+          kaydet={(a) => { void gonder({ tur: "ayar_kaydet", ayar: a }); setAyar(null); }}
+          aktarim={aktarim}
+          disaAktar={() => { setAktarim({ durum: "secim" }); void gonder({ tur: "egitim_aktar" }); }}
+        />
         <OnayPenceresi soru={soru} kapat={() => setSoru(null)} />
       </div>
     </DilBaglami.Provider>

@@ -556,6 +556,44 @@ class Uygulama:
                 self.klasor_ac(secilen)
         threading.Thread(target=sec, daemon=True).start()
 
+    def egitim_verisi_aktar(self, hedef: str | None = None) -> None:
+        """Ayarlar penceresindeki "Egitim verisi olarak disa aktar": kaydetme penceresiyle hedef secilir,
+        kayitli sohbetlerin basarili turlari .jsonl'a yazilir. Ayri is parcaciginda; sonuc panele bildirilir."""
+        def calis():
+            yol = hedef
+            if yol is None:
+                try:
+                    import tkinter
+                    from tkinter import filedialog
+                    kok = tkinter.Tk()
+                    kok.withdraw()
+                    kok.attributes("-topmost", True)
+                    yol = filedialog.asksaveasfilename(
+                        parent=kok, title=self.L("Airgap: eğitim verisini kaydet", "Airgap: save training data"),
+                        initialdir=str(Path.home()), initialfile=time.strftime("airgap-egitim-%Y%m%d-%H%M.jsonl"),
+                        defaultextension=".jsonl", filetypes=[("JSON Lines", "*.jsonl"), ("*", "*.*")])
+                    kok.destroy()
+                except Exception as hata:  # tkinter yoksa ya da pencere acilamadiysa
+                    self.yayinla({"tur": "egitim_aktarim", "durum": "hata", "metin": self.L(
+                        "Kaydetme penceresi açılamadı: ", "Could not open the save dialog: ") + str(hata)}, kaydet=False)
+                    return
+            if not yol:
+                self.yayinla({"tur": "egitim_aktarim", "durum": "iptal"}, kaydet=False)
+                return
+            self.yayinla({"tur": "egitim_aktarim", "durum": "calisiyor"}, kaydet=False)
+            try:
+                if str(KAYNAK) not in sys.path:
+                    sys.path.insert(0, str(KAYNAK))  # gelistirmede ajan.py ve egitim_verisi.py bir ust klasorde
+                os.environ["AIRGAP_LANG"] = self.dil()  # ozet metni arayuz dilinde
+                import egitim_verisi
+                ozet = egitim_verisi.disa_aktar(yol, proje_kokleri=self.ayar.get("son_klasorler", []))
+                self.yayinla({"tur": "egitim_aktarim", "durum": "bitti", "aktarilan": ozet["aktarilan"],
+                              "metin": egitim_verisi.ozet_metni(ozet)}, kaydet=False)
+            except Exception as hata:
+                self.yayinla({"tur": "egitim_aktarim", "durum": "hata", "metin": self.L(
+                    "Dışa aktarılamadı: ", "Export failed: ") + str(hata)}, kaydet=False)
+        threading.Thread(target=calis, daemon=True).start()
+
     # ------------------------------------------------------------ ajan sureci
     def ajan_baslat(self) -> bool:
         if self.surec and self.surec.poll() is None:
@@ -747,6 +785,8 @@ class Uygulama:
                 self.yeniden_nokta = m["nokta"]
                 self.yeniden_model = "yedek" if m.get("model") == "yedek" else None
                 self.ajana({"tur": "noktaya_don", "nokta": m["nokta"]})
+        elif tur == "egitim_aktar":
+            self.egitim_verisi_aktar()
         elif tur == "ayar_al":
             m["_kuyruk"].put({"tur": "ayarlar", "ayar": {k: v for k, v in self.ayar.items() if k not in GIZLI_AYARLAR}})
         elif tur == "ayar_kaydet" and isinstance(m.get("ayar"), dict):
