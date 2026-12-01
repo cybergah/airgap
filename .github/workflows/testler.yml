@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+          cache: npm
+          cache-dependency-path: kod-ajani/masaustu/arayuz/package-lock.json
 
       - name: Tree-sitter (istege bagli harita destegi)
         run: python -m pip install --disable-pip-version-check tree-sitter tree-sitter-javascript tree-sitter-typescript tree-sitter-c-sharp
@@ -47,3 +49,13 @@ jobs:
 
       - name: Panel durum satiri testi
         run: node kod-ajani/vscode-eklenti/test/durum.js
+
+      - name: Masaustu arayuzu bagimliliklari
+        working-directory: kod-ajani/masaustu/arayuz
+        run: npm ci
+
+      - name: Masaustu arayuzu tip denetimi ve dosya agaci testi
+        working-directory: kod-ajani/masaustu/arayuz
+        run: |
+          npm run typecheck
+          npm test

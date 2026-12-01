@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type PointerEvent as IsaretciOlayi } from "react";
 import clsx from "clsx";
 import { ArrowUp, CircleStop, Folder, FolderOpen, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sparkles, WifiOff } from "lucide-react";
 import { dinle, gonder, type Olay } from "./baglanti";
@@ -8,6 +8,27 @@ import { Akis } from "./bilesenler/Akis";
 import { AyarPenceresi, OnayPenceresi, type Ayar } from "./bilesenler/Pencereler";
 import { Yazici, type YaziciRef } from "./bilesenler/Yazici";
 import { Kalkan, Yazi } from "./bilesenler/Logo";
+import { DosyaAgaci } from "./bilesenler/DosyaAgaci";
+import { Goruntuleyici, type Sekme } from "./bilesenler/Goruntuleyici";
+import { anmaMetni, mesajaEkle } from "./agac";
+
+const SOHBET_GENISLIK_ANAHTARI = "airgap.sohbetGenislik";
+const SOHBET_EN_AZ = 340; // px
+const GORUNTULEYICI_EN_AZ = 320; // px
+
+function kayitliGenislik(): number {
+  try {
+    const n = Number(localStorage.getItem(SOHBET_GENISLIK_ANAHTARI));
+    return n >= SOHBET_EN_AZ ? n : 460;
+  } catch {
+    return 460;
+  }
+}
+
+/** Sohbet kartlarindan ve agactan gelen yol: "./a\\b.py" -> "a/b.py". */
+function yolDuzelt(yol: string): string {
+  return yol.trim().replace(/\\/g, "/").replace(/^(\.\/)+/, "").replace(/\/+$/, "");
+}
 
 type Proje = { klasor: string; ad: string };
 type Soru = { baslik: string; ayrinti: string; dugme: string; evet: () => void };
@@ -30,6 +51,14 @@ export function App() {
   const [kenar, setKenar] = useState(() => window.innerWidth > 900);
   const [girdi, setGirdi] = useState("");
   const [dosyalar, setDosyalar] = useState<string[] | null>(null);
+  const [dosyalarKesildi, setDosyalarKesildi] = useState(false);
+  const [sekmeler, setSekmeler] = useState<Sekme[]>([]);
+  const [aktifSekme, setAktifSekme] = useState<string | null>(null);
+  const [sohbetGenislik, setSohbetGenislik] = useState(kayitliGenislik);
+  const [tazele, tazeleIste] = useReducer((x: number) => x + 1, 0); // ajan dosya degistirdi: agac ve sekmeler yenilensin
+  const sekmelerRef = useRef<Sekme[]>([]);
+  sekmelerRef.current = sekmeler;
+  const govdeRef = useRef<HTMLDivElement>(null);
   const [, yenile] = useReducer((x: number) => x + 1, 0);
   const akisRef = useRef<HTMLDivElement>(null);
   const altta = useRef(true);
@@ -42,7 +71,12 @@ export function App() {
   const olay = useCallback((o: Olay) => {
     switch (o.tur) {
       case "klasor":
-        if (klasorRef.current !== String(o.klasor)) setDosyalar(null); // baska proje: oneriler yeniden alinir
+        if (klasorRef.current !== String(o.klasor)) {
+          // baska proje: oneriler/agac yeniden alinir, eski projenin sekmeleri kapanir
+          setDosyalar(null);
+          setSekmeler([]);
+          setAktifSekme(null);
+        }
         klasorRef.current = String(o.klasor);
         setAktif(null); // klasor degisince ajan yeniden (ana modelle) baslar
         setProje({ klasor: String(o.klasor), ad: String(o.ad) });
@@ -56,8 +90,27 @@ export function App() {
         setProjeler(Array.isArray(o.liste) ? (o.liste as Proje[]) : []);
         return;
       case "dosyalar":
-        if (String(o.klasor) === klasorRef.current) setDosyalar(Array.isArray(o.liste) ? (o.liste as string[]) : []);
+        if (String(o.klasor) === klasorRef.current) {
+          setDosyalar(Array.isArray(o.liste) ? (o.liste as string[]) : []);
+          setDosyalarKesildi(Boolean(o.kesildi));
+        }
         return;
+      case "dosya_icerik":
+        if (String(o.klasor) !== klasorRef.current) return;
+        setSekmeler((ss) => ss.map((s) => (s.yol === String(o.yol)
+          ? {
+              ...s,
+              yukleniyor: false,
+              icerik: typeof o.icerik === "string" ? o.icerik : undefined,
+              hata: o.hata ? String(o.hata) : undefined,
+              boyut: Number(o.boyut) || undefined,
+            }
+          : s)));
+        return;
+      case "tur_bitti":
+      case "geri_alindi":
+        tazeleIste();
+        break; // akista da islenir
       case "model":
         setModel(String(o.model));
         setAktif(null); // ayar degisti ya da sayfa yeniden baglandi; ajan calisiyorsa aktif_model hemen ardindan gelir
@@ -97,6 +150,87 @@ export function App() {
     const a = akisRef.current;
     if (a && altta.current) a.scrollTop = a.scrollHeight;
   }, [durum.ogeler]);
+
+  // Proje acilinca dosya agaci icin liste istenir (onceden yalniz "@" yazilinca isteniyordu).
+  useEffect(() => {
+    if (proje && dosyalar === null) void gonder({ tur: "dosya_listesi" });
+  }, [proje, dosyalar]);
+
+  // Tur bitti ya da geri alindi: dosyalar degismis olabilir. Gecmis yeniden yuklenirken art arda gelen
+  // olaylar tek istege iner.
+  useEffect(() => {
+    if (!tazele) return;
+    const z = setTimeout(() => {
+      if (!klasorRef.current) return;
+      void gonder({ tur: "dosya_listesi" });
+      for (const s of sekmelerRef.current) void gonder({ tur: "dosya_oku", yol: s.yol });
+    }, 300);
+    return () => clearTimeout(z);
+  }, [tazele]);
+
+  const dosyaAc = (ham: string) => {
+    const yol = yolDuzelt(ham);
+    if (!yol || !proje) return;
+    setSekmeler((ss) => (ss.some((s) => s.yol === yol) ? ss.map((s) => (s.yol === yol ? { ...s, yukleniyor: true } : s)) : [...ss, { yol, yukleniyor: true }]));
+    setAktifSekme(yol);
+    void gonder({ tur: "dosya_oku", yol });
+  };
+
+  // Kapatma guncel listeden yapilir (art arda hizli kapatmada eski liste kullanilmasin); etkin sekme
+  // kapandiysa asagidaki etki ayni siradaki (yoksa bir onceki) sekmeyi secer.
+  const kapananSira = useRef(0);
+  const sekmeKapat = (yol: string) =>
+    setSekmeler((ss) => {
+      const i = ss.findIndex((s) => s.yol === yol);
+      if (i < 0) return ss;
+      kapananSira.current = i;
+      return ss.filter((_, j) => j !== i);
+    });
+  useEffect(() => {
+    if (aktifSekme !== null && !sekmeler.some((s) => s.yol === aktifSekme)) {
+      setAktifSekme(sekmeler[Math.min(kapananSira.current, sekmeler.length - 1)]?.yol ?? null);
+    }
+  }, [sekmeler, aktifSekme]);
+
+  const yenidenYukle = (yol: string) => {
+    setSekmeler((ss) => ss.map((s) => (s.yol === yol ? { ...s, yukleniyor: true } : s)));
+    void gonder({ tur: "dosya_oku", yol });
+  };
+
+  const sohbeteEkle = (yol: string) => {
+    setGirdi((g) => mesajaEkle(g, anmaMetni(yolDuzelt(yol))));
+    requestAnimationFrame(() => yaziciRef.current?.odakla());
+  };
+
+  // Goruntuleyici ile sohbet arasindaki ayirici: surukleyerek ya da ok tuslariyla sohbet genisligi.
+  const genislikAyarla = (w: number, kaydet: boolean) => {
+    const toplam = govdeRef.current?.clientWidth ?? window.innerWidth;
+    const yeni = Math.round(Math.min(Math.max(w, SOHBET_EN_AZ), Math.max(SOHBET_EN_AZ, toplam - GORUNTULEYICI_EN_AZ)));
+    setSohbetGenislik(yeni);
+    if (kaydet) {
+      try { localStorage.setItem(SOHBET_GENISLIK_ANAHTARI, String(yeni)); } catch { /* depo kapali */ }
+    }
+  };
+  const ayiriciSurukle = (e: IsaretciOlayi<HTMLDivElement>) => {
+    const govde = govdeRef.current;
+    if (!govde) return;
+    e.preventDefault();
+    const hedef = e.currentTarget;
+    hedef.setPointerCapture(e.pointerId);
+    const sag = govde.getBoundingClientRect().right;
+    let son = sohbetGenislik;
+    const hareket = (ev: PointerEvent) => { son = sag - ev.clientX; genislikAyarla(son, false); };
+    const bitir = () => {
+      genislikAyarla(son, true);
+      hedef.removeEventListener("pointermove", hareket);
+      hedef.removeEventListener("pointerup", bitir);
+      hedef.removeEventListener("pointercancel", bitir);
+    };
+    hedef.addEventListener("pointermove", hareket);
+    hedef.addEventListener("pointerup", bitir);
+    hedef.addEventListener("pointercancel", bitir);
+  };
+  const goruntuleyiciAcik = sekmeler.length > 0;
 
   const gonderMesaj = (metin = girdi) => {
     const m = metin.trim();
@@ -164,7 +298,7 @@ export function App() {
               <FolderOpen size={14} />
             </button>
           </div>
-          <nav className="mt-1.5 flex-1 space-y-0.5 overflow-y-auto px-2">
+          <nav className={clsx("mt-1.5 space-y-0.5 overflow-y-auto px-2", proje ? "max-h-[26%] shrink-0" : "flex-1")}>
             {projeler.map((p) => {
               const secili = proje && p.klasor === proje.klasor;
               return (
@@ -187,6 +321,19 @@ export function App() {
             })}
             {!projeler.length && <p className="px-2.5 py-2 text-xs text-soluk">{t("projeYok")}</p>}
           </nav>
+          {proje && (
+            <div className="mt-4 flex min-h-0 flex-1 flex-col border-t border-kenar-2 pt-3">
+              <DosyaAgaci
+                key={proje.klasor}
+                dosyalar={dosyalar}
+                kesildi={dosyalarKesildi}
+                seciliYol={aktifSekme}
+                ac={dosyaAc}
+                ekle={sohbeteEkle}
+                yenile={() => void gonder({ tur: "dosya_listesi" })}
+              />
+            </div>
+          )}
           <div className="space-y-2.5 border-t border-kenar-2 p-3">
             <button type="button" onClick={() => void gonder({ tur: "ayar_al" })} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] text-soluk transition hover:bg-yuzey hover:text-metin">
               <Settings size={15} />{t("ayarlar")}
@@ -234,6 +381,37 @@ export function App() {
             </div>
           )}
 
+          <div ref={govdeRef} className="flex min-h-0 flex-1">
+          {goruntuleyiciAcik && (
+            <>
+              <Goruntuleyici
+                sekmeler={sekmeler}
+                aktif={aktifSekme}
+                sec={setAktifSekme}
+                kapat={sekmeKapat}
+                ekle={sohbeteEkle}
+                goster={(yol) => void gonder({ tur: "goster", yol })}
+                yenidenYukle={yenidenYukle}
+              />
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={t("boyutlandir")}
+                tabIndex={0}
+                onPointerDown={ayiriciSurukle}
+                onDoubleClick={() => genislikAyarla(460, true)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowLeft") { e.preventDefault(); genislikAyarla(sohbetGenislik + 32, true); }
+                  if (e.key === "ArrowRight") { e.preventDefault(); genislikAyarla(sohbetGenislik - 32, true); }
+                }}
+                className="w-1 shrink-0 cursor-col-resize bg-kenar-2 transition hover:bg-vurgu/50 focus:bg-vurgu/60 focus:outline-none"
+              />
+            </>
+          )}
+          <div
+            className="@container flex min-w-0 flex-col"
+            style={goruntuleyiciAcik ? { width: `min(${sohbetGenislik}px, calc(100% - ${GORUNTULEYICI_EN_AZ}px))`, minWidth: 300, flex: "none" } : { flex: 1 }}
+          >
           <div ref={akisRef} className="flex-1 overflow-y-auto" onScroll={(e) => {
             const a = e.currentTarget;
             altta.current = a.scrollHeight - a.scrollTop - a.clientHeight < 120;
@@ -241,7 +419,7 @@ export function App() {
             {bos ? (
               <Karsilama proje={proje} klasorYok={klasorYok} t={t} ornek={(m) => { setGirdi(m); yaziciRef.current?.odakla(); }} />
             ) : (
-              <Akis ogeler={durum.ogeler} eylemler={{ onayla, geriAl, goster: (yol) => void gonder({ tur: "goster", yol }) }} mesgul={durum.mesgul} />
+              <Akis ogeler={durum.ogeler} eylemler={{ onayla, geriAl, goster: (yol) => void gonder({ tur: "goster", yol }), ac: dosyaAc }} mesgul={durum.mesgul} />
             )}
           </div>
 
@@ -282,6 +460,8 @@ export function App() {
               />
             </form>
           </div>
+          </div>
+          </div>
         </main>
 
         <AyarPenceresi ayar={ayar} kapat={() => setAyar(null)} kaydet={(a) => { void gonder({ tur: "ayar_kaydet", ayar: a }); setAyar(null); }} />
@@ -309,7 +489,7 @@ function Karsilama({ proje, klasorYok, ornek, t }: { proje: Proje | null; klasor
         <>
           <h1 className="mt-10 text-[17px] font-semibold text-parlak">{t("karsilamaBaslik", { ad: proje.ad })}</h1>
           <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-soluk">{t("karsilamaAlt")}</p>
-          <div className="mt-6 grid w-full max-w-2xl gap-2.5 sm:grid-cols-3">
+          <div className="mt-6 grid w-full max-w-2xl gap-2.5 @xl:grid-cols-3">
             {ornekler.map((m, i) => (
               <button
                 key={m}

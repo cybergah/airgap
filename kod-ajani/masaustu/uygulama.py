@@ -132,6 +132,39 @@ def proje_dosyalari(klasor: str) -> list[str]:
     return liste
 
 
+GORUNTU_SINIRI = 2_000_000  # bayt; goruntuleyicide gosterilen en buyuk dosya
+
+
+def dosya_oku(klasor: str, yol: str) -> dict:
+    """Salt okunur goruntuleyici icin proje dosyasi: {"icerik": ...} ya da {"hata": kod}.
+
+    Proje disina cikan yol (../, mutlak yol, baglanti), gizli bilgi tutabilecek dosya (.env, anahtar) ve .git
+    icerigi verilmez; ikili ya da cok buyuk dosya metin olarak gonderilmez.
+    """
+    sys.path.insert(0, str(KAYNAK))
+    import ajan
+    kok = Path(klasor).resolve()
+    try:
+        hedef = (kok / str(yol).replace("\\", "/").strip()).resolve()
+        goreli = hedef.relative_to(kok).as_posix()
+    except (OSError, ValueError):
+        return {"hata": "proje_disi"}
+    if ".git" in goreli.lower().split("/") or ajan.gizli_mi(goreli):
+        return {"hata": "gizli"}
+    try:
+        if not hedef.is_file():
+            return {"hata": "yok"}
+        boyut = hedef.stat().st_size
+        if boyut > GORUNTU_SINIRI:
+            return {"hata": "buyuk", "boyut": boyut}
+        veri = hedef.read_bytes()
+    except OSError:
+        return {"hata": "okunamadi"}
+    if b"\0" in veri[:8192]:
+        return {"hata": "ikili", "boyut": boyut}
+    return {"icerik": veri.decode("utf-8", errors="replace").removeprefix("\ufeff"), "boyut": boyut}
+
+
 def ajan_komutu() -> list[str]:
     if DONDURULMUS:
         return [sys.executable, "--ajan"]
@@ -389,7 +422,12 @@ class Uygulama:
             if bilinen and os.path.isdir(bilinen[0]) and not self.mesgul:
                 self.klasor_ac(bilinen[0])
         elif tur == "dosya_listesi" and self.klasor:
-            m["_kuyruk"].put({"tur": "dosyalar", "klasor": self.klasor, "liste": proje_dosyalari(self.klasor)})
+            liste = proje_dosyalari(self.klasor)
+            m["_kuyruk"].put({"tur": "dosyalar", "klasor": self.klasor, "liste": liste, "kesildi": len(liste) >= DOSYA_SINIRI})
+        elif tur == "dosya_oku" and self.klasor:
+            # Salt okunur goruntuleyici: yalniz istegi yapan sayfaya gider, gecmise yazilmaz.
+            yol = str(m.get("yol", ""))
+            m["_kuyruk"].put({"tur": "dosya_icerik", "klasor": self.klasor, "yol": yol, **dosya_oku(self.klasor, yol)})
         elif tur == "goster" and self.klasor:
             # Dosyayi Gezgin'de secili gosterir; acmaz (bir .py ya da .bat dosyasini acmak onu calistirabilir).
             kok = Path(self.klasor).resolve()

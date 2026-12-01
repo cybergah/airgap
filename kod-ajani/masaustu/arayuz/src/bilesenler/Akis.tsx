@@ -14,7 +14,21 @@ export type Eylemler = {
   onayla: (onay: Onay, yanit: OnayDurumu) => void;
   geriAl: (o: Extract<Oge, { k: "geri" }>) => void;
   goster: (yol: string) => void;
+  ac: (yol: string) => void; // uygulama icindeki salt okunur goruntuleyicide
 };
+
+const DOSYA_ARACI = new Set(["read_file", "open_file"]);
+
+/** Tiklaninca dosyayi goruntuleyicide acan yol yazisi. */
+function YolDugmesi({ yol, ac, className }: { yol: string; ac: (yol: string) => void; className?: string }) {
+  const t = useT();
+  return (
+    <button type="button" onClick={() => ac(yol)} title={`${t("goruntuleyicideAc")}: ${yol}`}
+      className={clsx("min-w-0 truncate text-left underline-offset-2 transition hover:text-vurgu hover:underline", className)}>
+      {yol}
+    </button>
+  );
+}
 
 const ARAC: Record<string, { ad: Anahtar; simge: ReactNode }> = {
   read_file: { ad: "okudu", simge: <FileCode2 size={13} /> },
@@ -33,7 +47,7 @@ export function Akis({ ogeler, eylemler, mesgul }: { ogeler: Oge[]; eylemler: Ey
     if (o.k === "arac") {
       const grup: Extract<Oge, { k: "arac" }>[] = [];
       while (i < ogeler.length && ogeler[i].k === "arac") grup.push(ogeler[i++] as Extract<Oge, { k: "arac" }>);
-      satirlar.push(<AracGrubu key={grup[0].n} grup={grup} />);
+      satirlar.push(<AracGrubu key={grup[0].n} grup={grup} ac={eylemler.ac} />);
       continue;
     }
     satirlar.push(<OgeSatiri key={o.n} o={o} eylemler={eylemler} />);
@@ -79,16 +93,18 @@ function Adim({ simge, children, ton }: { simge: ReactNode; children: ReactNode;
   );
 }
 
-function AracGrubu({ grup }: { grup: Extract<Oge, { k: "arac" }>[] }) {
+function AracGrubu({ grup, ac }: { grup: Extract<Oge, { k: "arac" }>[]; ac: (yol: string) => void }) {
   const t = useT();
   const [acik, setAcik] = useState(false);
+  const hedef = (a: Extract<Oge, { k: "arac" }>, sinif: string) =>
+    DOSYA_ARACI.has(a.ad) && a.hedef ? <YolDugmesi yol={a.hedef} ac={ac} className={sinif} /> : <span className={sinif}>{a.hedef || "."}</span>;
   if (grup.length === 1) {
     const a = grup[0];
     const tur = ARAC[a.ad];
     return (
       <Adim simge={tur?.simge ?? <FileCode2 size={13} />}>
-        <div className="truncate py-0.5 text-[13px] text-soluk">
-          {tur ? t(tur.ad) : a.ad} <span className="font-mono text-[12px] text-metin/85">{a.hedef || "."}</span>
+        <div className="flex min-w-0 items-baseline gap-1 py-0.5 text-[13px] text-soluk">
+          <span className="shrink-0">{tur ? t(tur.ad) : a.ad}</span> {hedef(a, "font-mono text-[12px] text-metin/85")}
         </div>
       </Adim>
     );
@@ -108,7 +124,7 @@ function AracGrubu({ grup }: { grup: Extract<Oge, { k: "arac" }>[] }) {
             const tur = ARAC[a.ad];
             return (
               <li key={a.n} className="flex items-center gap-1.5 truncate text-[12.5px] text-soluk">
-                {tur?.simge}{tur ? t(tur.ad) : a.ad} <span className="truncate font-mono text-[11.5px] text-metin/85">{a.hedef || "."}</span>
+                {tur?.simge}{tur ? t(tur.ad) : a.ad} {hedef(a, "truncate font-mono text-[11.5px] text-metin/85")}
               </li>
             );
           })}
@@ -202,7 +218,7 @@ function OgeSatiri({ o, eylemler }: { o: Oge; eylemler: Eylemler }) {
       return (
         <Adim simge={<FilePen size={13} />}>
           <Kart
-            baslik={<span className="font-mono text-[12.5px]">{o.yol}</span>}
+            baslik={<YolDugmesi yol={o.yol} ac={eylemler.ac} className="block max-w-full font-mono text-[12.5px]" />}
             simge={<FilePen size={14} />}
             bekliyor={o.onay?.durum === "bekliyor"}
             ek={<GezgindeGoster yol={o.yol} goster={eylemler.goster} />}
@@ -253,7 +269,9 @@ function OgeSatiri({ o, eylemler }: { o: Oge; eylemler: Eylemler }) {
               {o.dosyalar.slice(0, 30).map((f) => (
                 <li key={f.yol} className="flex items-center gap-2 font-mono text-[12px]">
                   <span className={clsx("w-4 text-center text-[11px] font-bold", f.durum === "A" ? "text-ekle" : f.durum === "D" ? "text-sil" : "text-uyari")}>{f.durum}</span>
-                  <span className="min-w-0 flex-1 truncate">{f.yol}</span>
+                  {f.durum === "D"
+                    ? <span className="min-w-0 flex-1 truncate">{f.yol}</span>
+                    : <YolDugmesi yol={f.yol} ac={eylemler.ac} className="flex-1" />}
                   {f.durum !== "D" && <GezgindeGoster yol={f.yol} goster={eylemler.goster} />}
                 </li>
               ))}
