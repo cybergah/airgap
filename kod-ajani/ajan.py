@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import bisect
 import builtins
 import difflib
 import hashlib
@@ -1118,11 +1119,16 @@ VARSAYILAN_HARF_ORANI = 3.0
 EN_DUSUK_HARF_ORANI = 1.5
 
 
+# Otomatik sikistirma esigi: gecmisin tahmini belirteci baglamin bu oranini asinca eski ciktilar ozetlenir; kalan
+# dortte bir cevap ve dusunce icindir.
+SIKISTIRMA_ESIGI = 0.75
+
+
 def sigdirma_butcesi(baglam: int, oran: float = VARSAYILAN_HARF_ORANI) -> int:
-    """Gecmis icin karakter butcesi: arac tanimlari dusulur, cevap ve dusunce icin baglamin dortte biri bos kalir."""
+    """Gecmis icin karakter butcesi: baglamin SIKISTIRMA_ESIGI kadari, harf/belirtec oraniyla; arac tanimlari dusulur."""
     if not SIGDIR_ACIK:
         return baglam * 3
-    return max(int((baglam - baglam // 4) * oran) - len(json.dumps(ollama_araclari(), ensure_ascii=False)), 2000)
+    return max(int(baglam * SIKISTIRMA_ESIGI * oran) - len(json.dumps(ollama_araclari(), ensure_ascii=False)), 2000)
 
 
 def harf_orani(karakter: int, belirtec: int, onceki: float) -> float:
@@ -1141,38 +1147,83 @@ def harf_orani(karakter: int, belirtec: int, onceki: float) -> float:
 KIRPMA_ORANI = min(1.0, max(0.3, float(os.environ.get("KOD_AJANI_KIRPMA_ORANI", "0.6"))))
 
 
-def gecmisi_sigdir(mesajlar: list[dict], baglam: int, butce: int | None = None) -> None:
-    """Baglam dolunca en eski dusunce ve arac ciktilarini kisaltir; son mesajlara dokunmaz.
+SIKISTIRMA_ISARETI = "[Compacted to save context: "
+KORUNAN_SON_MESAJ = 6  # son adimlarin mesajlari hic sikistirilmaz
 
-    Butce asilmadikca hicbir sey degismez; asilinca gecmis butcenin KIRPMA_ORANI'na kadar indirilir ki
-    onbellegi bozan kirpma sik tekrarlanmasin."""
+
+def _kisa_satir(satir: str, n: int = 100) -> str:
+    satir = " ".join(satir.split())
+    return satir if len(satir) <= n else satir[:n - 1] + "…"
+
+
+def arac_ciktisi_ozeti(icerik: str, cagri: dict | None = None, arac: str | None = None) -> str:
+    """Eski arac ciktisinin yerine konan kisa ozet: hangi cagri, ne kadar cikti, ilk ve son satirlar.
+
+    Model ne gordugunu hatirlar ve gerekirse araci yeniden cagirir; hata ve test ozetleri genelde son satirlardadir."""
+    islev = (cagri or {}).get("function", {})
+    ad = islev.get("name") or arac or "tool"
+    arg = islev.get("arguments")
+    anahtar = ""
+    if isinstance(arg, dict):
+        for k in ("path", "command", "query", "pattern"):
+            if isinstance(arg.get(k), str):
+                anahtar = f"{k}={_kisa_satir(arg[k], 80)}"
+                break
+    satirlar = [s for s in icerik.splitlines() if s.strip()]
+    bas = " | ".join(_kisa_satir(s, 100) for s in satirlar[:2])[:160]
+    son = " | ".join(_kisa_satir(s, 100) for s in satirlar[-2:])[:160] if len(satirlar) > 3 else ""
+    return (f"{SIKISTIRMA_ISARETI}{ad}({anahtar}) output, {len(icerik.splitlines())} lines / {len(icerik)} chars. "
+            f"Start: {bas}" + (f" ... End: {son}" if son else "") + ". Call the tool again if you need it.]")
+
+
+def gecmisi_sigdir(mesajlar: list[dict], baglam: int, butce: int | None = None) -> dict | None:
+    """Otomatik baglam sikistirma: gecmis butceyi asinca eski dusunceleri siler, eski arac ciktilarini ozetler.
+
+    Kullanici mesajlarina (gorev ve talimatlar) ve son KORUNAN_SON_MESAJ mesaja dokunulmaz. Butce asilmadikca
+    hicbir sey degismez (None doner); asilinca gecmis butcenin KIRPMA_ORANI'na kadar indirilir ki onbellegi bozan
+    sikistirma sik tekrarlanmasin. Donen sozluk: silinen dusunce, ozetlenen cikti, kisaltilan cagri sayisi, acilan harf."""
     if butce is None:
         butce = baglam * 3  # kabaca karakter/belirtec orani
     boyut = _mesaj_boyutu
     toplam = sum(boyut(m) for m in mesajlar)
     if toplam <= butce:
-        return
+        return None
+    ilk = toplam
+    sayac = {"dusunce": 0, "cikti": 0, "cagri": 0}
+
+    def sonuc() -> dict:
+        return {**sayac, "harf": ilk - toplam}
     butce = int(butce * KIRPMA_ORANI)
     son_dusunce = next((m for m in reversed(mesajlar) if m.get("thinking")), None)
     for mesaj in mesajlar:  # once eski dusunceler: en az degerli ve en buyuk parca; en yenisi kalir
         if toplam <= butce:
-            return
+            return sonuc()
         if mesaj.get("thinking") and mesaj is not son_dusunce:
             toplam -= len(mesaj.pop("thinking"))
-    for mesaj in mesajlar[:-6]:
+            sayac["dusunce"] += 1
+    bekleyen: list[dict] = []  # arac sonuclari, onlari isteyen cagrilarla sirayla eslesir
+    for mesaj in mesajlar[:-KORUNAN_SON_MESAJ]:
+        if mesaj.get("role") == "assistant":
+            bekleyen = list(mesaj.get("tool_calls") or [])
+        cagri = bekleyen.pop(0) if mesaj.get("role") == "tool" and bekleyen else None
         if toplam <= butce:
-            return
+            return sonuc()
         once = boyut(mesaj)
         icerik = mesaj.get("content") or ""
-        if mesaj["role"] == "tool" and len(icerik) > 200:
-            mesaj["content"] = icerik[:120] + "\n... [yer acmak icin silindi; gerekirse yeniden oku]"
-        for cagri in mesaj.get("tool_calls") or []:  # eski buyuk duzenlemeler de yer kaplar
-            islev = cagri.get("function", {})
+        if mesaj.get("role") == "tool" and not icerik.startswith(SIKISTIRMA_ISARETI):
+            ozet = arac_ciktisi_ozeti(icerik, cagri, mesaj.get("tool_name"))
+            if len(icerik) > len(ozet) + 100:
+                mesaj["content"] = ozet
+                sayac["cikti"] += 1
+        for c in mesaj.get("tool_calls") or []:  # eski buyuk duzenlemeler de yer kaplar
+            islev = c.get("function", {})
             arg = islev.get("arguments")
-            if isinstance(arg, dict):
+            if isinstance(arg, dict) and any(isinstance(v, str) and len(v) > 200 for v in arg.values()):
                 islev["arguments"] = {k: (v[:80] + " ...[kisaltildi]" if isinstance(v, str) and len(v) > 200 else v)
                                       for k, v in arg.items()}
+                sayac["cagri"] += 1
         toplam -= once - boyut(mesaj)
+    return sonuc()
 
 
 # ---------------------------------------------------------------- guvenlik
@@ -2000,7 +2051,8 @@ HARITA_DOSYA_SINIRI = 5000
 _TANIM_KALIPLARI = {
     "js": [r"^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\*?|class|interface|type|enum)\s+(?P<ad>[A-Za-z_$][\w$]*)",
            r"^(?:export\s+)?(?:const|let|var)\s+(?P<ad>[A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\(|function|[\w$]+\s*=>)",
-           r"^\s{2,4}(?:public\s+|private\s+|protected\s+|static\s+|async\s+)*(?P<ad>[A-Za-z_$][\w$]*)\s*\([^;]*\)\s*(?::[^{]+)?\{\s*$"],
+           r"^\s{2,8}(?:(?:public|private|protected|static|async|readonly|override|abstract|get|set)\s+)*\*?"
+           r"(?P<ad>#?[A-Za-z_$][\w$]*)\s*(?:<[^>()]*>)?\s*\([^;]*?\)\s*(?::\s*[^{;=]+?)?\s*\{"],
     "go": [r"^func\s+(?:\([^)]*\)\s*)?(?P<ad>\w+)", r"^type\s+(?P<ad>\w+)"],
     "rs": [r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:fn|struct|enum|trait|mod|type)\s+(?P<ad>\w+)"],
     "jvm": [r"^\s*(?:(?:public|private|protected|internal|static|final|abstract|sealed|partial|open|data)\s+)*(?:class|interface|enum|record|struct|object)\s+(?P<ad>\w+)",
@@ -2027,7 +2079,8 @@ def _python_tanimlari(metin: str) -> list[dict]:
         for g in getattr(dugum, "body", []):
             if isinstance(g, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 on = "async def" if isinstance(g, ast.AsyncFunctionDef) else "def"
-                bulunan.append({"ad": g.name, "satir": g.lineno, "imza": f"{on} {g.name}({ast.unparse(g.args)})",
+                donus = f" -> {ast.unparse(g.returns)}" if g.returns is not None else ""
+                bulunan.append({"ad": g.name, "satir": g.lineno, "imza": f"{on} {g.name}({ast.unparse(g.args)}){donus}"[:160],
                                 "derinlik": derinlik, "ust": ust})
             elif isinstance(g, ast.ClassDef):
                 tabanlar = f"({', '.join(ast.unparse(b) for b in g.bases)})" if g.bases else ""
@@ -2169,6 +2222,172 @@ def _ts_tanimlari(yol: str, metin: str) -> list[dict] | None:
     return bulunan
 
 
+_C_UZANTI = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx", ".ino"}
+_C_ANAHTAR = _ANAHTAR | {"return", "else", "do", "case", "goto", "delete", "throw", "decltype", "alignof", "static_assert",
+                         "defined", "typeof", "__attribute__", "__declspec", "alignas"}
+_C_SIRA_DISI = re.compile(r"^(?:return|else|case|goto|throw|delete|using|friend|typedef\s+(?!struct|enum|union|class))\b")
+_C_SINIF = re.compile(r"^(?:template\s*<[^{]*>\s*)?(?:typedef\s+)?(?P<tur>class|struct|union|enum(?:\s+class|\s+struct)?)"
+                      r"\s+(?:\[\[[^\]]*\]\]\s*)?(?:\w+\s+(?=\w))?(?P<ad>[A-Za-z_]\w*)\b(?P<kalan>[^()]*)$")
+_C_AD_ALANI = re.compile(r"^(?:inline\s+)?namespace\s+(?P<ad>[\w:]+)?\s*$")
+_C_ISLEV = re.compile(r"(?P<ad>(?:[A-Za-z_]\w*(?:\s*<[^<>()]*>)?\s*::\s*)*~?[A-Za-z_]\w*|operator\s*(?:\(\)|[^\s(]+))\s*\(")
+
+
+def _c_temizle(metin: str) -> str:
+    """Yorumlari, dize ve karakter sabitlerini ve onislemci satirlarini bosluga cevirir; satir numaralari korunur."""
+    cikti = []
+    i, n = 0, len(metin)
+    satir_basi = True
+    while i < n:
+        c = metin[i]
+        if satir_basi and c == "#":  # onislemci (devam satirlariyla)
+            j = i
+            while j < n and metin[j] != "\n":
+                j += 2 if metin[j] == "\\" and j + 1 < n else 1
+            cikti.append(re.sub(r"[^\n]", " ", metin[i:j]))
+            i = j
+            continue
+        if c == "/" and metin.startswith("//", i):
+            j = metin.find("\n", i)
+            j = n if j < 0 else j
+        elif c == "/" and metin.startswith("/*", i):
+            j = metin.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+        elif c == "R" and metin.startswith('R"', i) and (i == 0 or not (metin[i - 1].isalnum() or metin[i - 1] == "_")):
+            ayrac = metin[i + 2:metin.find("(", i + 2)] if metin.find("(", i + 2) >= 0 else ""
+            j = metin.find(")" + ayrac + '"', i + 2)
+            j = n if j < 0 else j + len(ayrac) + 2
+        elif c in "\"'":
+            j = i + 1
+            while j < n and metin[j] != c and metin[j] != "\n":
+                j += 2 if metin[j] == "\\" else 1
+            j = min(j + 1, n)
+        else:
+            cikti.append(c)
+            if c == "\n":
+                satir_basi = True
+            elif not c.isspace():
+                satir_basi = False
+            i += 1
+            continue
+        cikti.append(re.sub(r"[^\n]", " ", metin[i:j]))
+        i = j
+    return "".join(cikti)
+
+
+def _c_islev_imzasi(ifade: str) -> tuple[str, str] | None:
+    """Ifade bir fonksiyon tanimi/bildirimi mi? (ad, imza). Degisken, cagri ve kontrol ifadeleri elenir."""
+    if _C_SIRA_DISI.match(ifade):
+        return None
+    for es in _C_ISLEV.finditer(ifade):
+        ad = es.group("ad")
+        once = ifade[:es.start()]
+        if ad.split("::")[-1].strip() in _C_ANAHTAR or "=" in once or "(" in once:
+            continue
+        # parantezin kapandigi yer
+        derin, j = 0, es.end() - 1
+        for j in range(es.end() - 1, len(ifade)):
+            derin += {"(": 1, ")": -1}.get(ifade[j], 0)
+            if derin == 0:
+                break
+        else:
+            return None
+        sonra = ifade[j + 1:].strip()
+        # kalanlar: const, noexcept, override, = 0/default/delete, -> donus, yapici baslatma listesi (: a(1))
+        if sonra and not re.match(r"^(?:(?:const|volatile|noexcept(?:\([^)]*\))?|override|final|&&?|throw\s*\([^)]*\))\s*)*"
+                                  r"(?:->\s*[^=:{]+)?\s*(?:=\s*(?:0|default|delete)|:.*)?$", sonra, re.S):
+            return None
+        on_ek = once.strip()
+        if not on_ek and "::" not in ad and not ad.startswith("~"):
+            return "", ""  # donus tipi yok: makro cagrisi olabilir; sinif icindeyse cagiran karar verir
+        imza = (on_ek + " " if on_ek else "") + ifade[es.start():j + 1] + (
+            " " + re.sub(r"\s*:.*$", "", sonra, flags=re.S).strip() if sonra and not sonra.startswith("=") else "")
+        imza = re.sub(r"=\s*(?=[,)])", "= …", re.sub(r"\s+", " ", imza))  # dize sabitleri temizlenmisti
+        return ad.replace(" ", ""), imza.strip()
+    return None
+
+
+def _c_tanimlari(metin: str) -> list[dict]:
+    """C/C++ icin hafif sembol cikarici: ad alanlari, sinif/struct/enum, fonksiyon tanim ve bildirimleri (basliklar
+    dahil), sinif ici metotlar ve fonksiyon benzeri makrolar. Fonksiyon govdelerine girilmez; imzalar tek satir."""
+    bulunan: list[dict] = []
+    for es in re.finditer(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\(([^)\n]*)\)", metin, re.M):
+        bulunan.append({"ad": es.group(1), "satir": metin.count("\n", 0, es.start()) + 1,
+                        "imza": f"#define {es.group(1)}({es.group(2).strip()})", "derinlik": 0, "ust": None})
+    temiz = _c_temizle(metin[:2_000_000])
+    satir_baslari = [0] + [m.end() for m in re.finditer("\n", temiz)]
+
+    def satir_no(konum: int) -> int:
+        return bisect.bisect_right(satir_baslari, konum)
+    # kapsam yigini: (tur, kayit) tur: "ust" (dosya / ad alani / extern "C"), "sinif", "govde"
+    yigin: list[tuple[str, dict | None]] = [("ust", None)]
+    bas, parantez = 0, 0
+
+    def ekle(ad: str, imza: str, konum: int) -> dict:
+        ust = next((k for t, k in reversed(yigin) if k is not None), None)
+        kayit = {"ad": ad, "satir": satir_no(konum), "imza": imza[:160],
+                 "derinlik": sum(1 for _, k in yigin if k is not None), "ust": ust}
+        bulunan.append(kayit)
+        return kayit
+
+    for i, c in enumerate(temiz):
+        if c == "(":
+            parantez += 1
+        elif c == ")":
+            parantez = max(0, parantez - 1)
+        if c not in "{};" or (parantez and c == ";"):
+            continue
+        ham = temiz[bas:i]
+        on_bosluk = len(ham) - len(ham.lstrip())
+        ifade = re.sub(r"\s+", " ", ham).strip()
+        konum = bas + on_bosluk
+        bas = i + 1
+        kapsam = yigin[-1][0]
+        if c == "}":
+            if len(yigin) > 1:
+                yigin.pop()
+            continue
+        if kapsam == "govde" or parantez:
+            if c == "{":
+                yigin.append(("govde", None))
+            continue
+        ifade = re.sub(r"^(?:public|private|protected|signals|slots|Q_SLOTS)\s*:\s*", "", ifade)
+        ifade = re.sub(r"\[\[[^\]]*\]\]\s*", "", ifade)
+        if c == "{":
+            if es := _C_AD_ALANI.match(ifade):
+                kayit = ekle(es.group("ad"), f"namespace {es.group('ad')}", konum) if es.group("ad") else None
+                yigin.append(("ust", kayit))
+            elif re.match(r'^extern\s*$|^extern\s+"C(?:\+\+)?"\s*$', ifade):
+                yigin.append(("ust", None))
+            elif (es := _C_SINIF.match(ifade)) and "=" not in ifade:
+                tur = es.group("tur").split()[0]
+                kalan = es.group("kalan").strip()
+                kayit = ekle(es.group("ad"), f"{es.group('tur')} {es.group('ad')}" + (f" {kalan}" if kalan else ""), konum)
+                yigin.append(("govde" if tur == "enum" else "sinif", kayit))
+            else:
+                islev = _c_islev_imzasi(ifade)
+                if islev and islev[0] and "=" not in ifade.split("(")[0]:
+                    ekle(islev[0], islev[1], konum + max(0, ham.lstrip().find(islev[0].split("::")[0])))
+                yigin.append(("govde", None))
+            continue
+        # ";" ile biten ifade: bildirim (prototip, sinif ici metot)
+        if "(" not in ifade:
+            continue
+        islev = _c_islev_imzasi(ifade)
+        if not islev:
+            continue
+        ad, imza = islev
+        if not ad and kapsam == "sinif":  # sinif icinde donus tipsiz: yapici / yikici bildirimi
+            es = _C_ISLEV.search(ifade)
+            ust = yigin[-1][1]
+            if es and ust and es.group("ad").lstrip("~") == ust["ad"]:
+                ad = es.group("ad")
+                imza = re.sub(r"=\s*(?=[,)])", "= …", re.sub(r"\s*(?:=\s*(?:default|delete)\s*)?$", "", ifade))
+        if ad:
+            ekle(ad, imza, konum)
+    bulunan.sort(key=lambda t: t["satir"])
+    return bulunan
+
+
 def harita_yontemi() -> str:
     diller = [d for d in ("javascript", "typescript", "c_sharp") if _ts_ayristirici(d)]
     return "python ast + " + (f"tree-sitter ({', '.join(diller)}) + " if diller else "") + "duzenli ifade"
@@ -2186,6 +2405,11 @@ def dosya_tanimlari(yol: str, metin: str) -> list[dict]:
         tanimlar = _ts_tanimlari(yol, metin)
         if tanimlar is not None:
             return tanimlar
+    if uzanti in _C_UZANTI:
+        try:
+            return _c_tanimlari(metin)
+        except (RecursionError, re.error):
+            pass
     return _kalip_tanimlari(yol, metin)
 
 
@@ -2196,12 +2420,20 @@ def _kalip_tanimlari(yol: str, metin: str) -> list[dict]:
     if not kaliplar:
         return []
     bulunan = []
+    ust = None
     for no, satir in enumerate(metin.splitlines()[:20_000], 1):
         for kalip in kaliplar:
             esles = kalip.match(satir)
             if esles and esles.group("ad") not in _ANAHTAR:
-                bulunan.append({"ad": esles.group("ad"), "satir": no, "imza": satir.strip().rstrip("{ ")[:120],
-                                "derinlik": 1 if satir[:1].isspace() else 0})
+                girintili = satir[:1].isspace()
+                imza = satir.strip()
+                if imza.endswith("}") and "{" in imza:  # tek satirlik govde: yalniz baslik
+                    imza = imza[:imza.index("{")]
+                kayit = {"ad": esles.group("ad"), "satir": no, "imza": imza.rstrip("{ ")[:120],
+                         "derinlik": 1 if girintili else 0, "ust": ust if girintili else None}
+                bulunan.append(kayit)
+                if not girintili:
+                    ust = kayit
                 break
     return bulunan
 
@@ -3376,6 +3608,16 @@ class Ajan:
             self.arayuz.sonuc(ad, sonuc)
         return sonuc
 
+    def _sikistirma_notu(self, s: dict) -> None:
+        """Otomatik baglam sikistirmasi icin arayuze tek satir bilgi."""
+        belirtec = int(s["harf"] / max(self.harf_orani, 1.0))
+        yuzde = int(SIKISTIRMA_ESIGI * 100)
+        self.arayuz.uyari(L(
+            f"Bağlam %{yuzde} sınırını aştı; geçmiş sıkıştırıldı: {s['cikti']} eski araç çıktısı özetlendi, "
+            f"{s['dusunce']} eski düşünce ve {s['cagri']} uzun düzenleme kısaltıldı (~{belirtec} belirteç açıldı).",
+            f"Context passed {yuzde}%; history compacted: {s['cikti']} old tool outputs summarized, "
+            f"{s['dusunce']} old thoughts and {s['cagri']} long edits shortened (~{belirtec} tokens freed)."))
+
     def _modeli_cagir(self) -> dict:
         """Ana modeli cagirir; hata, bos yanit veya ret gelirse ayni gecmisle yedek modeli dener.
 
@@ -3513,7 +3755,9 @@ class Ajan:
                     self.mesajlar.append({"role": "user", "content": BUTCE_NOTU.format(kullanilan=adim, toplam=self.maks_adim)})
                 if adim == self.maks_adim - 3 and adim > 0:
                     self.mesajlar.append({"role": "user", "content": SON_ADIMLAR_NOTU.format(kalan=3)})
-                gecmisi_sigdir(self.mesajlar, self.baglam, sigdirma_butcesi(self.baglam, self.harf_orani))
+                sikisma = gecmisi_sigdir(self.mesajlar, self.baglam, sigdirma_butcesi(self.baglam, self.harf_orani))
+                if sikisma and (sikisma["dusunce"] or sikisma["cikti"] or sikisma["cagri"]):
+                    self._sikistirma_notu(sikisma)
                 yedekte_miydi = self.yedekte
                 try:
                     yanit = self._modeli_cagir()

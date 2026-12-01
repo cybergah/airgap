@@ -14,7 +14,7 @@ class TanimTesti(unittest.TestCase):
         kod = "async def al(x: int, y=1) -> str:\n    def ic(): pass\nclass K(Taban):\n    def m(self, a): pass\nSABIT = 1\ndeger = 2\n"
         t = a.dosya_tanimlari("a.py", kod)
         self.assertEqual([x["ad"] for x in t], ["al", "K", "m", "SABIT"])
-        self.assertEqual(t[0]["imza"], "async def al(x: int, y=1)")
+        self.assertEqual(t[0]["imza"], "async def al(x: int, y=1) -> str", "donus tipi de imzada")
         self.assertEqual(t[1]["imza"], "class K(Taban)")
         self.assertEqual(t[2]["derinlik"], 1)
 
@@ -28,7 +28,8 @@ class TanimTesti(unittest.TestCase):
             "a.go": ("func Al(x int) {\nfunc (s *S) M() {\ntype S struct {\n", ["Al", "M", "S"]),
             "a.rs": ("pub fn al() {\nstruct S {\nimpl S {\n", ["al", "S"]),
             "A.java": ("public class A {\n  public int al(int x) {\n  return 1;\n", ["A", "al"]),
-            "a.c": ("static int al(int x)\n{\nstruct s {\nif (x) {\n", ["al", "s"]),
+            # govdedeki tanim (struct ic) haritaya girmez
+            "a.c": ("static int al(int x)\n{\nif (x) {\nstruct ic {\n}\n}\n}\nstruct s {\n", ["al", "s"]),
         }
         for ad, (kod, beklenen) in ornekler.items():
             self.assertEqual([x["ad"] for x in a.dosya_tanimlari(ad, kod)], beklenen, ad)
