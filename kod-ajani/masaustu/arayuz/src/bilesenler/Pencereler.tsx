@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { useT } from "../dil";
 import { Kalkan } from "./Logo";
+import { baglamSecenekleri, kelimeleriAyristir, kelimeleriYaz } from "../modelSecimi";
 
 export type Ayar = {
   model: string;
@@ -10,8 +11,10 @@ export type Ayar = {
   harita_butcesi: number;
   dusunme: string;
   maks_adim: number;
-  baglam: number;
+  baglam_boyutu: number;
   on_doldurma: boolean;
+  on_yonlendirici: boolean;
+  yonlendirme_kelimeleri: string[];
   korumali: boolean;
   korumali_imaj: string;
   dil: string;
@@ -46,7 +49,12 @@ function Pencere({ acik, kapat, baslik, children }: { acik: boolean; kapat: () =
 export function AyarPenceresi({ ayar, kapat, kaydet }: { ayar: Ayar | null; kapat: () => void; kaydet: (a: Partial<Ayar>) => void }) {
   const t = useT();
   const [taslak, setTaslak] = useState<Ayar | null>(ayar);
-  useEffect(() => setTaslak(ayar), [ayar]);
+  // Ifadeler yazilirken ayristirilmaz (virgul/satir sonu silinmesin); kaydederken listeye cevrilir.
+  const [kelimeMetni, setKelimeMetni] = useState(() => kelimeleriYaz(ayar?.yonlendirme_kelimeleri));
+  useEffect(() => {
+    setTaslak(ayar);
+    setKelimeMetni(kelimeleriYaz(ayar?.yonlendirme_kelimeleri));
+  }, [ayar]);
   const alan = (ad: keyof Ayar, deger: string | number | boolean) => setTaslak((x) => (x ? { ...x, [ad]: deger } : x));
   return (
     <Pencere acik={!!ayar} kapat={kapat} baslik={t("ayarlar")}>
@@ -60,6 +68,7 @@ export function AyarPenceresi({ ayar, kapat, kaydet }: { ayar: Ayar | null; kapa
               model: taslak.model.trim() || ayar!.model,
               yedek_model: (taslak.yedek_model ?? "").trim(),
               gomme: (taslak.gomme ?? "").trim(),
+              yonlendirme_kelimeleri: kelimeleriAyristir(kelimeMetni),
             });
           }}
         >
@@ -101,10 +110,15 @@ export function AyarPenceresi({ ayar, kapat, kaydet }: { ayar: Ayar | null; kapa
             <Etiket ad={t("maksAdim")}>
               <input className="girdi font-mono" type="number" min={1} value={taslak.maks_adim} onChange={(e) => alan("maks_adim", Number(e.target.value) || 1)} />
             </Etiket>
-            <Etiket ad={t("baglam")}>
-              <input className="girdi font-mono" type="number" min={2048} step={1024} value={taslak.baglam} onChange={(e) => alan("baglam", Number(e.target.value) || 2048)} />
+            <Etiket ad={t("baglamBoyutu")}>
+              <select className="girdi font-mono" value={taslak.baglam_boyutu} onChange={(e) => alan("baglam_boyutu", Number(e.target.value))}>
+                {baglamSecenekleri(taslak.baglam_boyutu).map((n) => (
+                  <option key={n} value={n}>{n.toLocaleString("en-US")}</option>
+                ))}
+              </select>
             </Etiket>
           </div>
+          <span className="-mt-2 block text-xs text-soluk">{t("baglamBoyutuIpucu")}</span>
           <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-kenar bg-derin/60 p-3 transition hover:border-vurgu/40">
             <input type="checkbox" className="mt-0.5 accent-[#00ff41]" checked={taslak.on_doldurma ?? true} onChange={(e) => alan("on_doldurma", e.target.checked)} />
             <span className="text-[13px]">
@@ -112,6 +126,22 @@ export function AyarPenceresi({ ayar, kapat, kaydet }: { ayar: Ayar | null; kapa
               <span className="mt-0.5 block text-xs text-soluk">{t("onDoldurmaIpucu")}</span>
             </span>
           </label>
+          <div className="rounded-xl border border-kenar bg-derin/60 transition hover:border-vurgu/40">
+            <label className="flex cursor-pointer items-start gap-2.5 p-3">
+              <input type="checkbox" className="mt-0.5 accent-[#00ff41]" checked={taslak.on_yonlendirici ?? true} onChange={(e) => alan("on_yonlendirici", e.target.checked)} />
+              <span className="text-[13px]">
+                {t("onYonlendirici")}
+                <span className="mt-0.5 block text-xs text-soluk">{t("onYonlendiriciIpucu")}</span>
+              </span>
+            </label>
+            {(taslak.on_yonlendirici ?? true) && (
+              <label className="block space-y-1.5 px-3 pb-3">
+                <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-soluk">{t("yonlendirmeKelimeleri")}</span>
+                <textarea className="girdi min-h-24 resize-y font-mono text-[12px]" rows={4} value={kelimeMetni} onChange={(e) => setKelimeMetni(e.target.value)} spellCheck={false} />
+                <span className="block text-xs text-soluk">{t("yonlendirmeKelimeleriIpucu")}</span>
+              </label>
+            )}
+          </div>
           <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-kenar bg-derin/60 p-3 transition hover:border-vurgu/40">
             <input type="checkbox" className="mt-0.5 accent-[#00ff41]" checked={taslak.korumali} onChange={(e) => alan("korumali", e.target.checked)} />
             <span className="text-[13px]">

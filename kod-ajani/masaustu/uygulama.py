@@ -31,9 +31,23 @@ MASAUSTU = KAYNAK / "masaustu"
 ARAYUZ = MASAUSTU / "arayuz" / "dist"  # React arayuzu (npm run build)
 VERI = Path(os.environ.get("KOD_AJANI_MASAUSTU_VERI") or Path(os.environ.get("APPDATA") or Path.home()) / "kod-ajani" / "masaustu")
 AYAR_DOSYASI = VERI / "ayarlar.json"
-VARSAYILAN_AYAR = {"model": "qwen3.6:35b-a3b", "yedek_model": "qwen3.6-yerel:35b", "gomme": "", "dusunme": "", "baglam": 32768, "maks_adim": 40,
-                   "harita_butcesi": 1000, "on_doldurma": True, "korumali": False, "korumali_imaj": "python:3.13-slim", "dil": "",
-                   "son_klasorler": [], "ayar_surumu": 2}
+# On yonlendirici ifadeleri: ajan.py'deki VARSAYILAN_YONLENDIRME_KELIMELERI ile ayni (test_on_yonlendirici denetler).
+# Uygulama ajani alt surec olarak calistirir, onu ice aktarmaz; liste ayarlar.json'a yazilir ve oradan duzenlenir.
+VARSAYILAN_YONLENDIRME_KELIMELERI = [
+    "bellek sızıntısı", "bellek sizintisi", "memory leak", "bellek analizi", "memory analysis",
+    "bellek dökümü", "bellek dokumu", "memory dump", "core dump", "segfault", "segmentation fault",
+    "use-after-free", "use after free", "double free", "dangling pointer", "sarkan işaretçi",
+    "buffer overflow", "arabellek taşması", "arabellek tasmasi", "heap overflow", "heap corruption",
+    "yığın taşması", "yigin tasmasi", "stack smashing", "valgrind", "addresssanitizer", "-fsanitize",
+    "gdb", "lldb", "windbg", "strace", "ltrace", "objdump", "readelf", "disassembl", "ghidra", "radare2",
+    "race condition", "yarış durumu", "deadlock", "mmap", "syscall", "sistem çağrısı",
+    "kernel module", "çekirdek modülü", "device driver", "aygıt sürücüsü", "inline assembly",
+]
+BAGLAM_SECENEKLERI = (8192, 16384, 32768)  # ayarlar penceresindeki num_ctx secenekleri
+VARSAYILAN_AYAR = {"model": "qwen3.6:35b-a3b", "yedek_model": "qwen3.6-yerel:35b", "gomme": "", "dusunme": "", "baglam_boyutu": 16384, "maks_adim": 40,
+                   "harita_butcesi": 1000, "on_doldurma": True, "on_yonlendirici": True,
+                   "yonlendirme_kelimeleri": VARSAYILAN_YONLENDIRME_KELIMELERI, "korumali": False, "korumali_imaj": "python:3.13-slim", "dil": "",
+                   "son_klasorler": [], "ayar_surumu": 3}
 GIZLI_AYARLAR = ("son_klasorler", "ayar_surumu")  # panelde gosterilmez, panelden degistirilemez
 YAYIN_SURESI = 8  # pencere kapandiktan sonra bekleme; sayfa yenilenirken (F5) akis bu kadar kopuk kalmaz
 CANLI_ARALIK = 4  # olay akisina bos satir araligi: kopan pencere en gec bu kadar saniyede anlasilir
@@ -89,18 +103,42 @@ def guvenli_yaz(hedef: Path, metin: str) -> None:
             time.sleep(0.05 * (deneme + 1))
 
 
+def kelimeleri_temizle(liste) -> list[str]:
+    """Yonlendirme ifadeleri: yalniz dolu dizeler, bosluklari kirpilmis, tekrarsiz, makul uzunlukta."""
+    temiz: list[str] = []
+    for k in liste if isinstance(liste, list) else []:
+        if isinstance(k, str) and k.strip() and len(k.strip()) <= 100 and k.strip() not in temiz:
+            temiz.append(k.strip())
+    return temiz[:500]
+
+
 def ayar_oku() -> dict:
     try:
         kayitli = json.loads(AYAR_DOSYASI.read_text(encoding="utf-8-sig"))  # elle duzenlenip BOM eklenmis olabilir
     except (OSError, ValueError):
         kayitli = {}
     kayitli = kayitli if isinstance(kayitli, dict) else {}
-    if kayitli.get("ayar_surumu", 1) < 2:
-        # Eski varsayilan 16K kayitli kaldiysa yeni varsayilana gecer; kullanicinin elle sectigi baska deger kalir.
-        if kayitli.get("baglam") == 16384:
-            kayitli["baglam"] = VARSAYILAN_AYAR["baglam"]
+    surum = kayitli.get("ayar_surumu", 1)
+    surum = surum if isinstance(surum, int) else 1
+    if kayitli and surum < VARSAYILAN_AYAR["ayar_surumu"]:
+        if surum < 2 and kayitli.get("baglam") == 16384:
+            kayitli.pop("baglam")  # o zamanki varsayilan elle secilmis degildi: bugunku varsayilan gecerli
+        if "baglam" in kayitli:  # surum 3: "baglam" -> "baglam_boyutu"; kullanicinin degeri korunur
+            eski = kayitli.pop("baglam")
+            kayitli.setdefault("baglam_boyutu", eski)
         kayitli["ayar_surumu"] = VARSAYILAN_AYAR["ayar_surumu"]
-    return {**VARSAYILAN_AYAR, **kayitli}
+        try:  # yeni alanlar (yonlendirme_kelimeleri...) dosyada gorunsun, elle duzenlenebilsin
+            ayar_yaz({**VARSAYILAN_AYAR, **kayitli})
+        except OSError:
+            pass
+    ayar = {**VARSAYILAN_AYAR, **kayitli}
+    b = ayar["baglam_boyutu"]
+    if not isinstance(b, int) or isinstance(b, bool) or b < 2048:
+        ayar["baglam_boyutu"] = VARSAYILAN_AYAR["baglam_boyutu"]  # elle bozulmus deger ajani baslatamaz hale getirmesin
+    if not isinstance(ayar["yonlendirme_kelimeleri"], list):
+        ayar["yonlendirme_kelimeleri"] = VARSAYILAN_YONLENDIRME_KELIMELERI
+    ayar["yonlendirme_kelimeleri"] = kelimeleri_temizle(ayar["yonlendirme_kelimeleri"])
+    return ayar
 
 
 def ayar_yaz(ayar: dict) -> None:
@@ -245,6 +283,7 @@ class Uygulama:
         self.sohbet: str | None = None  # projedeki etkin sohbet
         self.dizin: dict = {"aktif": None, "sohbetler": []}
         self.yeniden_nokta: str | None = None  # "yeniden dene": bu noktaya donulunce mesaj yeniden gonderilir
+        self.yeniden_model: str | None = None  # yeniden denemede Ana / Yedek secimi
         klasorler = [k for k in self.ayar.get("son_klasorler", []) if os.path.isdir(k)]
         if klasorler:
             self.klasor_ac(klasorler[0], yayinla=False)
@@ -300,6 +339,8 @@ class Uygulama:
             # Gecmise yazilmaz: uygulama yeniden acilinca eski bir yedek durumu etikette gorunmesin.
             ana = str(olay.get("ana") or olay.get("model") or "")
             self.aktif = {"tur": "aktif_model", "model": str(olay.get("model") or ana), "yedek": bool(olay.get("yedek")), "ana": ana}
+            if olay.get("tur_ici"):  # yedek yalniz bu istek icin (panel secimi / on yonlendirici)
+                self.aktif["tur_ici"] = True
             self.yayinla(self.aktif, kaydet=False)
             if tur == "aktif_model":
                 return
@@ -339,7 +380,9 @@ class Uygulama:
         for o in olaylar:
             self.yayinla(o, kaydet=False)
         if metin and yeniden:
-            self.panel_mesaji({"tur": "mesaj", "metin": metin})  # ayni mesaj yeniden: yeni yanit
+            secim, self.yeniden_model = self.yeniden_model, None
+            # ayni mesaj yeniden: yeni yanit (panelde "Yedek" seciliyse yine yedekle)
+            self.panel_mesaji({"tur": "mesaj", "metin": metin, **({"model": "yedek"} if secim == "yedek" else {})})
         elif metin:
             self.yayinla({"tur": "geri_donuldu", "metin": metin}, kaydet=False)
 
@@ -522,7 +565,7 @@ class Uygulama:
             return False
         a = self.ayar
         argumanlar = ajan_komutu() + ["--sunucu", "--model", str(a["model"]), "--dizin", self.klasor,
-                                      "--baglam", str(a["baglam"]), "--maks-adim", str(a["maks_adim"]),
+                                      "--baglam", str(a["baglam_boyutu"]), "--maks-adim", str(a["maks_adim"]),
                                       "--harita-butce", str(a["harita_butcesi"]),
                                       "--yedek-model", str(a.get("yedek_model") or "")]  # bos: yedek kapali
         if a.get("gomme"):
@@ -533,6 +576,10 @@ class Uygulama:
             argumanlar.append("--dusunmesiz")
         if not a.get("on_doldurma", True):
             argumanlar.append("--on-doldurmasiz")
+        if not a.get("on_yonlendirici", True):
+            argumanlar.append("--on-yonlendiricisiz")
+        argumanlar += ["--yonlendirme-kelimeleri",
+                       json.dumps(kelimeleri_temizle(a.get("yonlendirme_kelimeleri")), ensure_ascii=False)]
         if a.get("korumali"):
             argumanlar += ["--korumali", str(a.get("korumali_imaj") or "python:3.13-slim")]
         if self.sohbet:
@@ -603,7 +650,7 @@ class Uygulama:
             q.put(self.projeler_olayi())
             if self.klasor:
                 q.put(self.sohbetler_olayi())
-            q.put({"tur": "model", "model": self.ayar["model"]})
+            q.put({"tur": "model", "model": self.ayar["model"], "yedek_model": self.ayar.get("yedek_model") or ""})
             if self.aktif:
                 q.put(self.aktif)
             q.put({"tur": "dil", "dil": self.dil()})
@@ -618,7 +665,10 @@ class Uygulama:
                 self._dizin_yaz()
                 self.yayinla(self.sohbetler_olayi(), kaydet=False)
             self.mesgul = True
-            if not self.ajana({"tur": "mesaj", "metin": str(m["metin"]), "baglam": None}):
+            komut = {"tur": "mesaj", "metin": str(m["metin"]), "baglam": None}
+            if m.get("model") == "yedek":  # panelin Ana / Yedek anahtari: istek ana modele ugramaz
+                komut["model"] = "yedek"
+            if not self.ajana(komut):
                 self.mesgul = False
                 self.yayinla({"tur": "tur_bitti", "basarili": False})
         elif tur == "onay" and self.surec:
@@ -695,6 +745,7 @@ class Uygulama:
                 self.yayinla({"tur": "uyari", "metin": self.L("Ajan zaten çalışıyor.", "The agent is already running.")}, kaydet=False)
             else:
                 self.yeniden_nokta = m["nokta"]
+                self.yeniden_model = "yedek" if m.get("model") == "yedek" else None
                 self.ajana({"tur": "noktaya_don", "nokta": m["nokta"]})
         elif tur == "ayar_al":
             m["_kuyruk"].put({"tur": "ayarlar", "ayar": {k: v for k, v in self.ayar.items() if k not in GIZLI_AYARLAR}})
@@ -702,13 +753,15 @@ class Uygulama:
             yeni = dict(self.ayar)
             for k, v in m["ayar"].items():
                 if k in VARSAYILAN_AYAR and k not in GIZLI_AYARLAR and type(v) is type(VARSAYILAN_AYAR[k]):
-                    yeni[k] = v
+                    if k == "baglam_boyutu" and v not in BAGLAM_SECENEKLERI and v != self.ayar.get(k):
+                        continue  # panel yalniz seceneklerden birini ya da dosyada elle yazilmis mevcut degeri gonderir
+                    yeni[k] = kelimeleri_temizle(v) if k == "yonlendirme_kelimeleri" else v
             self.ayar = yeni
             ayar_yaz(yeni)
             self.ajan_kapat()
             self.yayinla({"tur": "uyari", "metin": self.L("Ayarlar kaydedildi; ajan bir sonraki mesajda yeni ayarlarla başlar.", "Settings saved; the agent restarts with them on your next message.")},
                          kaydet=False)
-            self.yayinla({"tur": "model", "model": yeni["model"]}, kaydet=False)
+            self.yayinla({"tur": "model", "model": yeni["model"], "yedek_model": yeni.get("yedek_model") or ""}, kaydet=False)
             self.yayinla({"tur": "dil", "dil": self.dil()}, kaydet=False)
 
 

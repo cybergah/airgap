@@ -14,8 +14,18 @@ import { IncelemePaneli, type Inceleme, type IncelemeDosyasi } from "./bilesenle
 import { SohbetListesi, type SohbetOzeti } from "./bilesenler/SohbetListesi";
 import { kisayol } from "./kisayol";
 import { anmaMetni, mesajaEkle } from "./agac";
+import { etkinSecim, mesajKomutu, secimCoz, yenidenDeneKomutu, type ModelSecimi } from "./modelSecimi";
 
 const SOHBET_GENISLIK_ANAHTARI = "airgap.sohbetGenislik";
+const MODEL_SECIMI_ANAHTARI = "airgap.modelSecimi";
+
+function kayitliSecim(): ModelSecimi {
+  try {
+    return secimCoz(localStorage.getItem(MODEL_SECIMI_ANAHTARI));
+  } catch {
+    return "ana";
+  }
+}
 const SOHBET_EN_AZ = 340; // px
 const GORUNTULEYICI_EN_AZ = 320; // px
 
@@ -44,7 +54,14 @@ export function App() {
   const [projeler, setProjeler] = useState<Proje[]>([]);
   const [model, setModel] = useState("");
   // Ajanin su an calistigi model (yedege gecince degisir); ajan calismiyorsa null ve ayardaki model gosterilir.
-  const [aktif, setAktif] = useState<{ model: string; yedek: boolean; ana: string } | null>(null);
+  const [aktif, setAktif] = useState<{ model: string; yedek: boolean; ana: string; turIci: boolean } | null>(null);
+  const [yedekModel, setYedekModel] = useState("");
+  // Mesaj kutusundaki Ana / Yedek anahtari: "yedek" iken istek ana modele hic ugramaz.
+  const [secim, setSecimHam] = useState<ModelSecimi>(kayitliSecim);
+  const setSecim = (s: ModelSecimi) => {
+    setSecimHam(s);
+    try { localStorage.setItem(MODEL_SECIMI_ANAHTARI, s); } catch { /* gizli pencere: yalniz bu oturum */ }
+  };
   const [dilAyari, setDilAyari] = useState("");
   const [saglik, setSaglik] = useState<Saglik>({ ollama: null });
   const [bagli, setBagli] = useState(true);
@@ -139,10 +156,11 @@ export function App() {
         return;
       case "model":
         setModel(String(o.model));
+        if (o.yedek_model !== undefined) setYedekModel(String(o.yedek_model ?? ""));
         setAktif(null); // ayar degisti ya da sayfa yeniden baglandi; ajan calisiyorsa aktif_model hemen ardindan gelir
         return;
       case "aktif_model":
-        setAktif({ model: String(o.model ?? ""), yedek: Boolean(o.yedek), ana: String(o.ana ?? "") });
+        setAktif({ model: String(o.model ?? ""), yedek: Boolean(o.yedek), ana: String(o.ana ?? ""), turIci: Boolean(o.tur_ici) });
         return;
       case "surec_bitti":
         setAktif(null);
@@ -287,7 +305,7 @@ export function App() {
   const yenidenDene = (o: Extract<Oge, { k: "kullanici" }>) => {
     if (!o.nokta || durum.mesgul) return;
     const nokta = o.nokta;
-    const gonderYeniden = () => void gonder({ tur: "yeniden_dene", nokta });
+    const gonderYeniden = () => void gonder(yenidenDeneKomutu(nokta, secim, yedekModel));
     if (!turDosyaDegistirdi(durum.ogeler, nokta)) return gonderYeniden();
     setSoru({ baslik: t("yenidenDeneBaslik"), ayrinti: t("yenidenDeneAyrinti"), dugme: t("yenidenDene"), evet: gonderYeniden });
   };
@@ -304,7 +322,7 @@ export function App() {
     if (!m || durum.mesgul) return;
     setGirdi("");
     altta.current = true;
-    void gonder({ tur: "mesaj", metin: m });
+    void gonder(mesajKomutu(m, secim, yedekModel));
   };
 
   const onayla = (onay: Onay, yanit: OnayDurumu) => {
@@ -446,7 +464,7 @@ export function App() {
               <span className="cip">● telemetry: 0</span>
             </div>
             <div className="flex items-center justify-between gap-2 px-1.5 font-mono text-[10.5px] text-soluk">
-              <span className="flex min-w-0 items-center gap-1.5" title={aktif?.yedek ? t("yedekIpucu", { ana: aktif.ana }) : t("aktifModel")}>
+              <span className="flex min-w-0 items-center gap-1.5" title={aktif?.yedek ? t(aktif.turIci ? "turIciYedekIpucu" : "yedekIpucu", { ana: aktif.ana }) : t("aktifModel")}>
                 <span className={clsx("truncate", aktif?.yedek && "text-uyari")}>{aktif?.model || model}</span>
                 {aktif?.yedek && (
                   <span className="shrink-0 rounded border border-uyari/50 bg-uyari/10 px-1 py-px text-[9.5px] uppercase tracking-wide text-uyari">
@@ -573,6 +591,7 @@ export function App() {
                       {durumYazisi ?? t("ipucu")}
                     </span>
                     <span className="flex-1" />
+                    <ModelAnahtari secim={etkinSecim(secim, yedekModel)} yedekModel={yedekModel} anaModel={model} degistir={setSecim} t={t} />
                     {durum.mesgul ? (
                       <button type="button" onClick={() => void gonder({ tur: "dur" })} className="dugme" title={t("durdurIpucu")}><CircleStop size={15} className="text-sil" />{t("durdur")}<span className="font-mono text-[10px] text-soluk/70">Esc</span></button>
                     ) : (
@@ -636,6 +655,40 @@ function Karsilama({ proje, klasorYok, ornek, t }: { proje: Proje | null; klasor
           <button type="button" onClick={() => void gonder({ tur: "klasor_sec" })} className="dugme-ana mt-6"><FolderOpen size={15} />{t("klasorSec")}</button>
         </>
       )}
+    </div>
+  );
+}
+
+/** Mesaj kutusundaki Ana / Yedek gecis dugmesi: tek tikla secilir; yedek tanimli degilse "Yedek" kapali. */
+function ModelAnahtari({ secim, yedekModel, anaModel, degistir, t }: {
+  secim: ModelSecimi; yedekModel: string; anaModel: string; degistir: (s: ModelSecimi) => void; t: Ceviri;
+}) {
+  const secenekler: [ModelSecimi, string, string][] = [
+    ["ana", t("anaSecim"), t("anaSecimIpucu", { model: anaModel })],
+    ["yedek", t("yedekSecim"), yedekModel ? t("yedekSecimIpucu", { model: yedekModel }) : t("yedekTanimsiz")],
+  ];
+  return (
+    <div role="radiogroup" aria-label={t("modelAnahtari")} title={t("modelAnahtari")}
+      className="flex shrink-0 items-center rounded-full border border-kenar bg-derin/60 p-0.5 font-mono text-[10.5px] uppercase tracking-wide">
+      {secenekler.map(([deger, ad, ipucu]) => (
+        <button
+          key={deger}
+          type="button"
+          role="radio"
+          aria-checked={secim === deger}
+          disabled={deger === "yedek" && !yedekModel}
+          title={ipucu}
+          onClick={() => degistir(deger)}
+          className={clsx(
+            "rounded-full px-2 py-0.5 transition disabled:cursor-not-allowed disabled:opacity-40",
+            secim === deger
+              ? deger === "yedek" ? "bg-uyari/15 text-uyari" : "bg-vurgu/15 text-vurgu"
+              : "text-soluk hover:text-metin",
+          )}
+        >
+          {ad}
+        </button>
+      ))}
     </div>
   );
 }

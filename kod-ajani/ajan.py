@@ -57,6 +57,20 @@ YEDEK_RET_BASLANGIC = 250  # harf; 0 verilirse uzun cevaplara hic bakilmaz
 YEDEK_ILK_DUSUNME: bool | str = True
 # Ana model art arda bu kadar kez dusunme sinirina takilirsa tur durdurulmaz, yedek modele gecilir (yedek varsa).
 YEDEK_UZUN_DUSUNME_GECIS = 2
+# On yonlendirici: kullanicinin yazdigi mesaj bu ifadelerden birini icerirse (ve yedek model tanimliysa) tur ana modeli
+# hic yuklemeden yedek modelle baslar. Eslesme buyuk/kucuk harf duyarsiz ve kelime basindan: "heap" "heap'te"yi
+# yakalar, "cheap"i yakalamaz; Turkce ekler ifadenin sonuna gelebilir. Masaustunde ayarlar.json'daki
+# yonlendirme_kelimeleri listesi bunun yerine gecer (masaustu/uygulama.py ayni varsayilani tasir).
+VARSAYILAN_YONLENDIRME_KELIMELERI = [
+    "bellek sızıntısı", "bellek sizintisi", "memory leak", "bellek analizi", "memory analysis",
+    "bellek dökümü", "bellek dokumu", "memory dump", "core dump", "segfault", "segmentation fault",
+    "use-after-free", "use after free", "double free", "dangling pointer", "sarkan işaretçi",
+    "buffer overflow", "arabellek taşması", "arabellek tasmasi", "heap overflow", "heap corruption",
+    "yığın taşması", "yigin tasmasi", "stack smashing", "valgrind", "addresssanitizer", "-fsanitize",
+    "gdb", "lldb", "windbg", "strace", "ltrace", "objdump", "readelf", "disassembl", "ghidra", "radare2",
+    "race condition", "yarış durumu", "deadlock", "mmap", "syscall", "sistem çağrısı",
+    "kernel module", "çekirdek modülü", "device driver", "aygıt sürücüsü", "inline assembly",
+]
 
 
 # ---------------------------------------------------------------- arayuz dili
@@ -778,6 +792,21 @@ def yedek_nedeni(yanit: dict) -> str | None:
     for kalip in YEDEK_TETIKLEYICILER:
         if re.search(rf"(?<!\w){re.escape(kalip.lower())}(?!\w)", bakilan):
             return "ret"
+    return None
+
+
+def _kucult(metin: str) -> str:
+    """Turkce buyuk I-noktali dahil kucuk harfe: "İ".lower() birlesik nokta birakir, ifade eslesmez."""
+    return metin.replace("İ", "i").lower().replace("’", "'")
+
+
+def yonlendirme_eslesmesi(metin: str, kelimeler) -> str | None:
+    """On yonlendirici: metinde gecen ilk yonlendirme ifadesi (kelime basindan, harf duyarsiz); yoksa None."""
+    kucuk = _kucult(metin or "")
+    for kelime in kelimeler or ():
+        aranan = _kucult(str(kelime)).strip()
+        if aranan and re.search(rf"(?<!\w){re.escape(aranan)}", kucuk):
+            return str(kelime).strip()
     return None
 
 
@@ -2673,9 +2702,10 @@ class JsonArayuz:
         """Son akan metin cevap degil, arac cagrisindan onceki nottu."""
         self.yaz("ara_not")
 
-    def aktif_model(self, model: str, yedek: bool, ana: str) -> None:
-        """Ajanin su an hangi modelle calistigi (yedege gecis / yeni sohbette ana modele donus)."""
-        self.yaz("aktif_model", model=model, yedek=yedek, ana=ana)
+    def aktif_model(self, model: str, yedek: bool, ana: str, tur_ici: bool = False) -> None:
+        """Ajanin su an hangi modelle calistigi (yedege gecis / yeni sohbette ana modele donus).
+        tur_ici: yedek yalniz bu tur icin secildi (panelde "Yedek" ya da on yonlendirici)."""
+        self.yaz("aktif_model", model=model, yedek=yedek, ana=ana, **({"tur_ici": True} if tur_ici else {}))
 
     def arac(self, ad: str, arg: dict) -> None:
         self.yaz("arac", ad=ad, arg=arg)
@@ -3028,11 +3058,19 @@ class Ajan:
     def __init__(self, kok: Path, model: str, otomatik: bool = False,
                  baglam: int = VARSAYILAN_BAGLAM, maks_adim: int = 40, dusunme: bool = True, arayuz=None,
                  gomme_modeli: str | None = None, harita_butce: int = 1000,
-                 korumali: str | None = None, yedek_model: str | None = None, on_doldurma: bool = True):
+                 korumali: str | None = None, yedek_model: str | None = None, on_doldurma: bool = True,
+                 on_yonlendirici: bool = True, yonlendirme_kelimeleri: list[str] | None = None):
         self.harita_butce = harita_butce  # belirtec; 0 kapatir
         # Ana model hata / bos yanit / ret verince denenecek model; None veya bos ise yedege gecilmez.
         self.yedek_model = yedek_model or None
         self.yedekte = False  # bu sohbette yedege gecildi mi; yeni sohbete (sifirla) kadar yedekle devam edilir
+        # Yalniz bu tur yedekle: kullanici "Yedek" secti ya da on yonlendirici eslesti. Ana model hic cagrilmaz;
+        # sonraki tur yeniden ana modelle (ya da kendi secimiyle) baslar.
+        self.tur_yedek = False
+        self.siradaki_secim: dict | None = None  # sunucu: siradaki tur icin {"model": "yedek"|None, "metin": ...}
+        self.on_yonlendirici = on_yonlendirici
+        self.yonlendirme_kelimeleri = list(VARSAYILAN_YONLENDIRME_KELIMELERI if yonlendirme_kelimeleri is None
+                                           else yonlendirme_kelimeleri)
         self.sohbet_id: str | None = None  # masaustu: sohbet basina ayri hafiza dosyasi (sohbet_yolu)
         self._harita_onbellek: dict = {}
         self.dusunme = dusunme
@@ -3068,7 +3106,8 @@ class Ajan:
         # (gecmisi_sigdir mesaj silmez) ve basarisiz tur sondan silinse de bu sinir gecerli kalir.
         self.tur_sinirlari: dict[str, int] = {}
         self.tur_sonu: str | None = None  # son turun bitis kaydi (degisiklik incelemesi icin)
-        yedekteydi, self.yedekte = self.yedekte, False  # yeni sohbet ana modelle baslar
+        yedekteydi = self._yedekle_mi()
+        self.yedekte = self.tur_yedek = False  # yeni sohbet ana modelle baslar
         self._yedek_dusunur = self._yedek_ilk = self._yedek_dusunmesiz = False
         if yedekteydi:
             self._aktif_model_bildir()
@@ -3629,7 +3668,7 @@ class Ajan:
             self.dusun = self.dusunme and "thinking" in model_yetenekleri(self.model)
         think = self._think()
         yedek = self._yedek()
-        if yedek and self.yedekte:
+        if self._yedekle_mi():
             return self._akisi_oku(yedek, self._yedek_think(think))
         try:
             yanit = self._akisi_oku(self.model, think)
@@ -3649,6 +3688,35 @@ class Ajan:
         """Kullanilabilir yedek model; tanimli degilse ya da ana modelle ayniysa None."""
         return self.yedek_model if self.yedek_model and self.yedek_model != self.model else None
 
+    def _yedekle_mi(self) -> bool:
+        """Bu cagri yedek modelle mi: sohbet yedege gecti ya da bu tur yedekle baslatildi (secim / on yonlendirici)."""
+        return bool(self._yedek()) and (self.yedekte or self.tur_yedek)
+
+    def _tur_modelini_sec(self, metin: str, model_secimi: str | None) -> None:
+        """Tur basinda modeli belirler: kullanici "yedek" sectiyse ya da on yonlendirici kullanicinin yazdigi metinde
+        bir ifade bulduysa tur ana modeli hic yuklemeden yedekle baslar. Sohbet zaten yedekteyse degisen bir sey yok."""
+        onceki = self._yedekle_mi()
+        self.tur_yedek = False
+        yedek = self._yedek()
+        if not self.yedekte:
+            if model_secimi == "yedek":
+                if yedek:
+                    self.tur_yedek = True
+                else:
+                    self.arayuz.uyari(L("Yedek model tanımlı değil; istek ana modelle çalışıyor.",
+                                        "No fallback model is set; the request runs on the main model."))
+            elif yedek and self.on_yonlendirici:
+                kelime = yonlendirme_eslesmesi(metin, self.yonlendirme_kelimeleri)
+                if kelime:
+                    self.tur_yedek = True
+                    self.arayuz.uyari(L(f"Ön yönlendirici: istek “{kelime}” içeriyor; ana model yüklenmeden doğrudan yedek modelle ({yedek}) başlatıldı.",
+                                        f"Pre-flight router: the request mentions “{kelime}”; starting directly on the fallback model ({yedek}) without loading the main model."))
+        if self.tur_yedek:
+            self._yedek_dusunur = bool(self.dusunme) and "thinking" in model_yetenekleri(yedek)
+            self._yedek_ilk = self._yedek_dusunmesiz = False  # gecis degil, normal baslangic: normal dusunme
+        if onceki != self._yedekle_mi():
+            self._aktif_model_bildir()
+
     def _yedege_gec(self, neden: str) -> None:
         """Sohbeti yedek modele gecirir ve kullaniciya tek satir not dusar."""
         yedek = self._yedek()
@@ -3666,8 +3734,11 @@ class Ajan:
     def _aktif_model_bildir(self) -> None:
         """Paneldeki model etiketi icin: ajan su an ana modelle mi yedekle mi calisiyor."""
         if hasattr(self.arayuz, "aktif_model"):
-            yedek = self._yedek() if self.yedekte else None
-            self.arayuz.aktif_model(model=yedek or self.model, yedek=bool(yedek), ana=self.model)
+            yedek = self._yedek() if self._yedekle_mi() else None
+            if yedek and not self.yedekte:  # yalniz bu tur: panel "yeni sohbette ana modele donulur" demesin
+                self.arayuz.aktif_model(model=yedek, yedek=True, ana=self.model, tur_ici=True)
+            else:
+                self.arayuz.aktif_model(model=yedek or self.model, yedek=bool(yedek), ana=self.model)
 
     def _yedek_think(self, think):
         """Yedek cagrisinin "think" degeri: gecisteki ilk cagri YEDEK_ILK_DUSUNME ile, uzun dusunme kesintisinden
@@ -3732,10 +3803,20 @@ class Ajan:
             sonuc["thinking"] = "".join(dusunceler)
         return sonuc
 
-    def tur(self, istek: str) -> bool:
-        """Bir kullanici istegini bitene kadar calistirir; basariliysa True doner."""
+    def tur(self, istek: str, model_secimi: str | None = None, ham_metin: str | None = None) -> bool:
+        """Bir kullanici istegini bitene kadar calistirir; basariliysa True doner.
+
+        model_secimi "yedek" ise tur ana modele ugramadan yedek modelle calisir. ham_metin: kullanicinin yazdigi
+        metin (on yonlendirici yalniz buna bakar; istege eklenen dosya icerigi yonlendirmez). Verilmezse sunucunun
+        bu istek icin biraktigi secim (siradaki_secim) kullanilir.
+        """
+        bekleyen, self.siradaki_secim = self.siradaki_secim, None
+        if bekleyen:
+            model_secimi = model_secimi or bekleyen.get("model")
+            ham_metin = bekleyen.get("metin") if ham_metin is None else ham_metin
         baslangic = len(self.mesajlar)
         self.silinen_tur = []
+        self._tur_modelini_sec(istek if ham_metin is None else ham_metin, model_secimi)
         self._haritayi_yenile(istek)
         self.mesajlar.append({"role": "user", "content": istek})
         son_cagri, tekrar = None, 0
@@ -3758,14 +3839,14 @@ class Ajan:
                 sikisma = gecmisi_sigdir(self.mesajlar, self.baglam, sigdirma_butcesi(self.baglam, self.harf_orani))
                 if sikisma and (sikisma["dusunce"] or sikisma["cikti"] or sikisma["cagri"]):
                     self._sikistirma_notu(sikisma)
-                yedekte_miydi = self.yedekte
+                yedekte_miydi = self._yedekle_mi()
                 try:
                     yanit = self._modeli_cagir()
                 except DusunmeSiniri:
-                    if self.yedekte and not yedekte_miydi:
+                    if self._yedekle_mi() and not yedekte_miydi:
                         # Bu cagrida yedege gecildi: ana modelin kullandigi uzun dusunme haklari yedegin hakkini yemesin.
                         uzun_dusunme = 0
-                    if not self.yedekte and self._yedek() and uzun_dusunme + 1 >= YEDEK_UZUN_DUSUNME_GECIS:
+                    if not self._yedekle_mi() and self._yedek() and uzun_dusunme + 1 >= YEDEK_UZUN_DUSUNME_GECIS:
                         # Ana model art arda takiliyor: turu durdurmak yerine yedekle devam; sayac yedek icin sifirdan.
                         self._tek_seferlik_dusunme = None
                         self._yedege_gec("uzun")
@@ -3776,7 +3857,7 @@ class Ajan:
                                           "The model kept thinking for too long; the turn was stopped."))
                         return False
                     uzun_dusunme += 1
-                    if self.yedekte:
+                    if self._yedekle_mi():
                         self._yedek_dusunmesiz = True  # "low" bu modelde islemiyor: yeniden deneme dusunmeden
                         self.arayuz.uyari(L("Yedek model cok uzun dusundu; bu adim dusunmeden yeniden deneniyor.",
                                             "The fallback model thought for too long; retrying this step without thinking."))
@@ -3987,6 +4068,9 @@ def sunucu(ajan: Ajan, girdi=None, sohbet_yukle: bool = False) -> None:
                 except GeriAlmaHatasi as hata:
                     arayuz.yaz("inceleme", nokta=nokta, son=son, hata=str(hata))
                 continue
+            if isinstance(is_, tuple) and is_[0] == "mesaj":  # panelin Ana / Yedek secimi ve kullanicinin metni
+                _, is_, secim, ham = is_
+                ajan.siradaki_secim = {"model": secim, "metin": ham}
             try:
                 basarili, nokta, dosyalar = ajan.tur_noktali(is_)
             except Exception as hata:  # panel bir hatada sessizce donmasin
@@ -4016,7 +4100,8 @@ def sunucu(ajan: Ajan, girdi=None, sohbet_yukle: bool = False) -> None:
             istek, ozet = ajan.baglamli_istek(str(komut["metin"]), komut.get("baglam"))
             if ozet:
                 arayuz.yaz("baglam_eklendi", **ozet)  # panel neyin gonderildigini gostersin
-            isler.put(istek)
+            secim = "yedek" if komut.get("model") == "yedek" else None  # panelin Ana / Yedek anahtari
+            isler.put(("mesaj", istek, secim, str(komut["metin"])))
         elif tur == "onay":
             arayuz.yanitlar.put((komut.get("id"), komut.get("yanit")))
         elif tur == "dur":
@@ -4126,6 +4211,19 @@ def sohbet(ajan: Ajan) -> None:
                                f"{len(dosyalar)} file(s) changed. To undo: /undo"), R.SOLUK))
 
 
+def _kelime_listesi(deger: str) -> list[str] | None:
+    """--yonlendirme-kelimeleri: JSON dize listesi; bos dize varsayilan listeyi kullanir."""
+    if not deger.strip():
+        return None
+    try:
+        liste = json.loads(deger)
+    except ValueError:
+        raise argparse.ArgumentTypeError("JSON list expected") from None
+    if not isinstance(liste, list) or not all(isinstance(k, str) for k in liste):
+        raise argparse.ArgumentTypeError("JSON list of strings expected")
+    return [k.strip() for k in liste if k.strip()]
+
+
 def main() -> int:
     for akis in (sys.stdout, sys.stderr, sys.stdin):
         akis.reconfigure(encoding="utf-8", errors="replace")
@@ -4147,6 +4245,12 @@ def main() -> int:
     ayrac.add_argument("--on-doldurmasiz", action="store_true",
                        help=L("ret/kararsizlik tedbirini (kisa-kararli dusunme kurali) kapat",
                               "turn off the refusal/hesitation guard (brief, decisive thinking rule)"))
+    ayrac.add_argument("--on-yonlendiricisiz", action="store_true",
+                       help=L("on yonlendiriciyi kapat (yonlendirme ifadeleri gecen istek yedek modelle baslamasin)",
+                              "turn off the pre-flight router (requests mentioning routing terms do not start on the fallback model)"))
+    ayrac.add_argument("--yonlendirme-kelimeleri", type=_kelime_listesi, metavar="JSON",
+                       help=L("on yonlendirici ifadeleri, JSON dize listesi (bos: varsayilan liste)",
+                              "pre-flight router terms as a JSON list of strings (empty: the default list)"))
     ayrac.add_argument("--dusunme-seviyesi", choices=DUSUNME_SEVIYELERI + ("uyarlanir",),
                        help=L("gpt-oss gibi modellerde dusunme miktari (bos: modelin varsayilani)",
                               "how much models such as gpt-oss think (empty: the model's default)"))
@@ -4167,7 +4271,8 @@ def main() -> int:
         return 2
     ajan = Ajan(kok, secenek.model, secenek.otomatik, secenek.baglam, secenek.maks_adim,
                 not secenek.dusunmesiz, JsonArayuz() if secenek.sunucu else None, secenek.gomme_modeli, secenek.harita_butce, secenek.korumali,
-                secenek.yedek_model, not secenek.on_doldurmasiz)
+                secenek.yedek_model, not secenek.on_doldurmasiz, on_yonlendirici=not secenek.on_yonlendiricisiz,
+                yonlendirme_kelimeleri=secenek.yonlendirme_kelimeleri)
     ajan.dusunme_seviyesi = secenek.dusunme_seviyesi
     ajan.sohbet_id = secenek.sohbet_id
     if secenek.sunucu:
