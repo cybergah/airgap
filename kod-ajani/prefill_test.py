@@ -60,7 +60,7 @@ def cagir(model: str, istek: str, yol: str, prefill: str | None, dusun: bool) ->
 def cagri_hatalari(cagrilar: list[dict]) -> list[str]:
     """Arac cagrisi bicimini ajanin arac tanimlarina gore denetler."""
     tanimlar = {a["function"]["name"]: a["function"]["parameters"] for a in ajan.ollama_araclari()}
-    turler = {"string": str, "integer": int, "boolean": bool, "number": (int, float)}
+    turler = {"string": str, "integer": int, "boolean": bool, "number": (int, float), "array": list, "object": dict}
     hatalar = []
     for c in cagrilar:
         ad, arg = c.get("function", {}).get("name"), c.get("function", {}).get("arguments")

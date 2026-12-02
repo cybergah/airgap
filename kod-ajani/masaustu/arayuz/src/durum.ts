@@ -69,6 +69,18 @@ export const BASLANGIC: Durum = { ogeler: [], mesgul: false, asama: "model", son
 
 const s = (x: unknown) => (typeof x === "string" ? x : x == null ? "" : String(x));
 
+/** plan_guncelle cagrisinin ozeti: "biten/toplam" (ajan.py plan_coz ile ayni durum adlari); adim yoksa bos. */
+export function planOzeti(adimlar: unknown): string {
+  if (!Array.isArray(adimlar) || !adimlar.length) return "";
+  const BITTI = new Set(["bitti", "done", "completed", "complete", "finished", "tamam", "x"]);
+  const biten = adimlar.filter((a) => {
+    if (typeof a === "string") return /^\s*(?:\d+[.)]\s*|[-*]\s+)?\[x\]/i.test(a);
+    const o = (a ?? {}) as Record<string, unknown>;
+    return o.done === true || BITTI.has(s(o.durum ?? o.status ?? o.state).trim().toLowerCase());
+  }).length;
+  return `${biten}/${adimlar.length}`;
+}
+
 function dosyalar(x: unknown): Dosya[] {
   return Array.isArray(x) ? x.map((d) => ({ yol: s(d?.yol), durum: s(d?.durum) })) : [];
 }
@@ -127,6 +139,7 @@ export function indirge(d: Durum, olay: Olay | { tur: "_sifirla" } | { tur: "_on
     }
     case "arac": {
       const arg = (o.arg ?? {}) as Record<string, unknown>;
+      if (s(o.ad) === "plan_guncelle") return ekle({ k: "arac", n, ad: "plan_guncelle", hedef: planOzeti(arg.adimlar) });
       return ekle({ k: "arac", n, ad: s(o.ad), hedef: s(arg.path ?? arg.pattern ?? arg.query ?? "") });
     }
     case "komut":

@@ -104,10 +104,10 @@ class MasaustuSunucuTesti(unittest.TestCase):
             with self.subTest(kayitli=kayitli):
                 f.write_text(json.dumps(kayitli), encoding="utf-8")
                 ayar = u.ayar_oku()
-                self.assertEqual((ayar["baglam_boyutu"], ayar["ayar_surumu"]), (beklenen, 3))
+                self.assertEqual((ayar["baglam_boyutu"], ayar["ayar_surumu"]), (beklenen, 4))
                 self.assertNotIn("baglam", ayar)
         self.uyg.panel_mesaji({"tur": "ayar_kaydet", "ayar": {"baglam_boyutu": 8192, "ayar_surumu": 1}})
-        self.assertEqual((self.uyg.ayar["baglam_boyutu"], self.uyg.ayar["ayar_surumu"]), (8192, 3), "gizli surum degismez")
+        self.assertEqual((self.uyg.ayar["baglam_boyutu"], self.uyg.ayar["ayar_surumu"]), (8192, 4), "gizli surum degismez")
 
     def test_bomlu_ayar_dosyasi_okunur(self):
         (u.VERI / "ayarlar.json").write_text('{"model": "qwen3:8b"}', encoding="utf-8-sig")

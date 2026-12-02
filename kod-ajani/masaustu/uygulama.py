@@ -44,10 +44,14 @@ VARSAYILAN_YONLENDIRME_KELIMELERI = [
     "kernel module", "çekirdek modülü", "device driver", "aygıt sürücüsü", "inline assembly",
 ]
 BAGLAM_SECENEKLERI = (8192, 16384, 32768)  # ayarlar penceresindeki num_ctx secenekleri
+# sicaklik / tekrar_cezasi: her ajan cagrisinda Modelfile'daki temperature / presence_penalty degerlerini ezer
+# (ajan.VARSAYILAN_ORNEKLEME ile ayni varsayilan; test_ajan denetler). ayarlar.json'dan degistirilir.
+ORNEKLEME_SINIRLARI = {"sicaklik": (0.0, 2.0), "tekrar_cezasi": (-2.0, 2.0)}
 VARSAYILAN_AYAR = {"model": "qwen3.6:35b-a3b", "yedek_model": "qwen3.6-yerel:35b", "gomme": "", "dusunme": "", "baglam_boyutu": 16384, "maks_adim": 40,
+                   "sicaklik": 0.4, "tekrar_cezasi": 0.5,
                    "harita_butcesi": 1000, "on_doldurma": True, "on_yonlendirici": True,
                    "yonlendirme_kelimeleri": VARSAYILAN_YONLENDIRME_KELIMELERI, "korumali": False, "korumali_imaj": "python:3.13-slim", "dil": "",
-                   "son_klasorler": [], "ayar_surumu": 3}
+                   "son_klasorler": [], "ayar_surumu": 4}
 GIZLI_AYARLAR = ("son_klasorler", "ayar_surumu")  # panelde gosterilmez, panelden degistirilemez
 YAYIN_SURESI = 8  # pencere kapandiktan sonra bekleme; sayfa yenilenirken (F5) akis bu kadar kopuk kalmaz
 CANLI_ARALIK = 4  # olay akisina bos satir araligi: kopan pencere en gec bu kadar saniyede anlasilir
@@ -135,6 +139,10 @@ def ayar_oku() -> dict:
     b = ayar["baglam_boyutu"]
     if not isinstance(b, int) or isinstance(b, bool) or b < 2048:
         ayar["baglam_boyutu"] = VARSAYILAN_AYAR["baglam_boyutu"]  # elle bozulmus deger ajani baslatamaz hale getirmesin
+    for ad, (alt, ust) in ORNEKLEME_SINIRLARI.items():  # elle yazilan 1 (tam sayi) gecerli; sinir disi / metin varsayilana doner
+        v = ayar[ad]
+        gecerli = isinstance(v, (int, float)) and not isinstance(v, bool) and alt <= v <= ust
+        ayar[ad] = float(v) if gecerli else VARSAYILAN_AYAR[ad]
     if not isinstance(ayar["yonlendirme_kelimeleri"], list):
         ayar["yonlendirme_kelimeleri"] = VARSAYILAN_YONLENDIRME_KELIMELERI
     ayar["yonlendirme_kelimeleri"] = kelimeleri_temizle(ayar["yonlendirme_kelimeleri"])
@@ -658,6 +666,7 @@ class Uygulama:
         argumanlar = ajan_komutu() + ["--sunucu", "--model", str(a["model"]), "--dizin", self.klasor,
                                       "--baglam", str(a["baglam_boyutu"]), "--maks-adim", str(a["maks_adim"]),
                                       "--harita-butce", str(a["harita_butcesi"]),
+                                      "--sicaklik", str(a["sicaklik"]), "--tekrar-cezasi", str(a["tekrar_cezasi"]),
                                       "--yedek-model", str(a.get("yedek_model") or "")]  # bos: yedek kapali
         if a.get("gomme"):
             argumanlar += ["--gomme-modeli", str(a["gomme"])]

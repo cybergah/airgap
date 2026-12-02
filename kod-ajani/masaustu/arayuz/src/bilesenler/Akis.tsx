@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import clsx from "clsx";
 import {
   AlertTriangle, Brain, Check, ChevronRight, CircleAlert, Copy, FileCode2, FileDiff, FilePen, FileSearch, FolderSearch, FolderTree,
-  History, Paperclip, Pencil, Redo2, RefreshCw, RotateCcw, Search, ShieldCheck, SquareTerminal, Undo2, X,
+  History, ListChecks, Paperclip, Pencil, Redo2, RefreshCw, RotateCcw, Search, ShieldCheck, SquareTerminal, Undo2, X,
 } from "lucide-react";
 import { sonYanit, tekilDurum, type Oge, type Onay, type OnayDurumu } from "../durum";
 import { useT, type Anahtar } from "../dil";
@@ -87,6 +87,7 @@ const ARAC: Record<string, { ad: Anahtar; simge: ReactNode }> = {
   list_files: { ad: "listeledi", simge: <FolderTree size={13} /> },
   search_text: { ad: "aradi", simge: <Search size={13} /> },
   search_code: { ad: "projedeAradi", simge: <FileSearch size={13} /> },
+  plan_guncelle: { ad: "planGuncelledi", simge: <ListChecks size={13} /> },
 };
 
 /** Sohbet akisi: kullanici mesajlari balon, ajan adimlari solda yesil cizgiyle bagli bir zaman cizelgesi. */
@@ -151,7 +152,9 @@ function AracGrubu({ grup, ac }: { grup: Extract<Oge, { k: "arac" }>[]; ac: (yol
   const t = useT();
   const [acik, setAcik] = useState(false);
   const hedef = (a: Extract<Oge, { k: "arac" }>, sinif: string) =>
-    DOSYA_ARACI.has(a.ad) && a.hedef ? <YolDugmesi yol={a.hedef} ac={ac} className={sinif} /> : <span className={sinif}>{a.hedef || "."}</span>;
+    a.ad === "plan_guncelle"
+      ? <span className={sinif}>{a.hedef.includes("/") ? t("planAdim", { b: a.hedef.split("/")[0], n: a.hedef.split("/")[1] }) : ""}</span>
+      : DOSYA_ARACI.has(a.ad) && a.hedef ? <YolDugmesi yol={a.hedef} ac={ac} className={sinif} /> : <span className={sinif}>{a.hedef || "."}</span>;
   if (grup.length === 1) {
     const a = grup[0];
     const tur = ARAC[a.ad];
@@ -164,8 +167,10 @@ function AracGrubu({ grup, ac }: { grup: Extract<Oge, { k: "arac" }>[]; ac: (yol
     );
   }
   const okunan = grup.filter((a) => a.ad === "read_file" || a.ad === "open_file").length;
-  const aranan = grup.length - okunan;
-  const ozet = [okunan && t("grupOkuma", { n: okunan }), aranan && t("grupArama", { n: aranan })].filter(Boolean).join(" · ");
+  const plan = grup.filter((a) => a.ad === "plan_guncelle").length;
+  const aranan = grup.length - okunan - plan;
+  const ozet = [okunan && t("grupOkuma", { n: okunan }), aranan && t("grupArama", { n: aranan }), plan && t("grupPlan")]
+    .filter(Boolean).join(" · ");
   return (
     <Adim simge={<FileSearch size={13} />}>
       <button type="button" onClick={() => setAcik(!acik)} className="flex items-center gap-1 py-0.5 text-[13px] text-soluk transition hover:text-metin">

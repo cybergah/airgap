@@ -54,7 +54,11 @@ way a security engineer would: **as untrusted input**.
 
 | | |
 |---|---|
-| **Agent loop** | Reads, edits, runs and verifies with 7 tools: `list_files`, `read_file`, `search_text`, `search_code`, `write_file`, `edit_file`, `run_command` |
+| **Agent loop** | Reads, edits, runs and verifies with 8 tools: `list_files`, `read_file`, `search_text`, `search_code`, `write_file`, `edit_file`, `run_command`, `plan_guncelle` |
+| **Task plan** | For multi-step work the model keeps a plan with `plan_guncelle`; context compaction never drops it, and the agent nudges the model (at most twice per turn) when it stops with unfinished steps or after only announcing its next step |
+| **Clean handoff** | With a fallback model set, the agent hands the turn over not only on errors and refusals but also when the main model repeats the same tool call twice, hits 3 tool errors in a row, or produces no valid tool call after a nudge. The fallback starts from the request, the plan and the successful tool results only |
+| **Sampling** | Every call sends `temperature 0.4`, `presence_penalty 0.5` and the selected `num_ctx`, overriding the Modelfile regardless of model name (`--sicaklik`, `--tekrar-cezasi`, or `sicaklik` / `tekrar_cezasi` in the desktop `ayarlar.json`) |
+| **Large files** | `read_file` without a line range returns the first 250 lines of a longer file plus a symbol outline of the rest; `.py` and `.json` files are syntax-checked right after every write |
 | **Approvals** | Every write and every command shows a diff or the exact command line first |
 | **Checkpoints** | Every turn can be undone; checkpoints live outside the project and never touch your `.git` |
 | **Semantic search** | Local embeddings (`nomic-embed-text`); git-ignored files are never indexed |

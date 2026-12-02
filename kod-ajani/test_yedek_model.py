@@ -22,9 +22,10 @@ def metin(icerik):
     return [{"message": {"content": icerik}, "done": True}]
 
 
-def arac(icerik=""):
+def arac(icerik="", yol=None):
     return [{"message": {"content": icerik,
-                         "tool_calls": [{"function": {"name": "list_files", "arguments": {}}}]}, "done": True}]
+                         "tool_calls": [{"function": {"name": "list_files",
+                                                      "arguments": {"path": yol} if yol else {}}}]}, "done": True}]
 
 
 class HATA:
@@ -387,7 +388,8 @@ class YedekGecisTesti(unittest.TestCase):
         self.assertFalse(k.yedekte)
 
     def test_gecis_olmayan_turda_hep_ana_model(self):
-        with self.akis({ANA: [arac(), arac(), metin("Bitti.")]}):
+        # farkli cagrilar: ayni cagrinin art arda tekrari artik devir nedenidir (test_pro_ajan)
+        with self.akis({ANA: [arac(), arac(yol="."), metin("Bitti.")]}):
             self.assertTrue(self.ajan.tur("isle"))
         self.assertEqual(self.modeller(), [ANA, ANA, ANA])
 

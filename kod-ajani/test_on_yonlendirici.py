@@ -310,7 +310,8 @@ class BaglamBoyutuTesti(AjanKurulumu):
                     patch.object(sys, "argv", ["ajan.py", "--dizin", str(self.kok), "--gorev", "x", *ek]):
                 self.assertEqual(a.main(), 0)
                 self.assertEqual(yakalanan["arg"][3], baglam)
-                self.assertEqual(yakalanan["k"], {"on_yonlendirici": yon, "yonlendirme_kelimeleri": kelimeler})
+                self.assertEqual(yakalanan["k"], {"on_yonlendirici": yon, "yonlendirme_kelimeleri": kelimeler,
+                                                  "ornekleme": {"temperature": None, "presence_penalty": None}})
 
     def test_gecersiz_kelime_listesi_reddedilir(self):
         import argparse
@@ -394,7 +395,7 @@ class MasaustuTesti(unittest.TestCase):
                                              encoding="utf-8")
         u.ayar_oku()
         kayit = json.loads((self.g / "ayarlar.json").read_text(encoding="utf-8"))
-        self.assertEqual((kayit["model"], kayit["baglam_boyutu"], kayit["ayar_surumu"]), ("devstral-small-2:24b", 32768, 3))
+        self.assertEqual((kayit["model"], kayit["baglam_boyutu"], kayit["ayar_surumu"]), ("devstral-small-2:24b", 32768, 4))
         self.assertNotIn("baglam", kayit)
         self.assertTrue(kayit["on_yonlendirici"])
         self.assertEqual(kayit["yonlendirme_kelimeleri"], u.VARSAYILAN_YONLENDIRME_KELIMELERI, "dosyada duzenlenebilsin")

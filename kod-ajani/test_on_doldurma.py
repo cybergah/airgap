@@ -38,38 +38,32 @@ def istegi_yakala(parcalar):
 
 
 class TekrarCezasiTesti(unittest.TestCase):
-    def test_qwen36_ailesi_presence_penalty_08(self):
-        for model in ("qwen3.6:35b-a3b", "qwen3.6-yerel:35b", "Qwen3.6:latest"):
+    def test_her_modele_ayni_tekrar_cezasi(self):
+        """Ornekleme model adina bakmaz: Modelfile'daki presence_penalty 1.5 her yerel modelde 0.5 ile ezilir."""
+        for model in ("qwen3.6:35b-a3b", "qwen3.6-yerel:35b", "airgap-ozel:latest", "gpt-oss:20b", "devstral-small-2:24b"):
             with self.subTest(model=model):
-                self.assertEqual(a.ornekleme_ayarlari(model)["presence_penalty"], 0.8)
-
-    def test_diger_modellere_eklenmez(self):
-        for model in ("gpt-oss:20b", "qwen2.5:14b", "devstral-small-2:24b"):
-            with self.subTest(model=model):
-                self.assertNotIn("presence_penalty", a.ornekleme_ayarlari(model))
+                self.assertEqual(a.ornekleme_ayarlari(model)["presence_penalty"], 0.5)
 
     def test_ortam_degiskeniyle_kapatilinca_eklenmez(self):
         with patch.object(a, "MODELE_GORE_ORNEKLE", False):
-            self.assertNotIn("presence_penalty", a.ornekleme_ayarlari("qwen3.6:35b-a3b"))
+            self.assertEqual(a.ornekleme_ayarlari("qwen3.6:35b-a3b"), {}, "ezme kapali: Modelfile gecerli")
 
     def test_ollama_istegindeki_seceneklere_girer(self):
         govdeler, ac = istegi_yakala([{"message": {"content": "tamam"}, "done": True}])
         with patch.object(a.urllib.request, "urlopen", ac):
-            list(a.model_akisi("qwen3.6:35b-a3b", [{"role": "user", "content": "x"}], 32768, dusun=True))
-        secenek = govdeler[0]["options"]
-        self.assertEqual(secenek["presence_penalty"], 0.8)
-        self.assertEqual(secenek["num_ctx"], 32768)
+            list(a.model_akisi("airgap-ozel:latest", [{"role": "user", "content": "x"}], 32768, dusun=True))
+        self.assertEqual(govdeler[0]["options"], {"num_ctx": 32768, "temperature": 0.4, "presence_penalty": 0.5})
 
     def test_ham_yolda_da_gecerli(self):
         govdeler, ac = istegi_yakala([{"response": "tamam", "done": True}])
         with patch.object(a.urllib.request, "urlopen", ac):
             list(a.model_akisi_ham("qwen3.6:35b-a3b", [{"role": "user", "content": "x"}], 32768))
-        self.assertEqual(govdeler[0]["options"]["presence_penalty"], 0.8)
+        self.assertEqual(govdeler[0]["options"], {"num_ctx": 32768, "temperature": 0.4, "presence_penalty": 0.5})
 
     def test_ornek_ayarlar_paylasilmaz(self):
-        """Donen sozluk degistirilse de sabit tablo bozulmaz."""
+        """Donen sozluk degistirilse de varsayilan tablo bozulmaz."""
         a.ornekleme_ayarlari("qwen3.6:35b-a3b")["presence_penalty"] = 5
-        self.assertEqual(a.MODEL_ORNEKLEME["qwen3.6"]["presence_penalty"], 0.8)
+        self.assertEqual(a.VARSAYILAN_ORNEKLEME["presence_penalty"], 0.5)
 
 
 class OnDoldurmaKuraliTesti(unittest.TestCase):

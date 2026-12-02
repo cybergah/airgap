@@ -112,3 +112,10 @@ test("yeniden dene: tur dosya degistirdiyse once sorulur, geri alinmissa sorulma
   const geri = indirge(d, { tur: "geri_alindi", nokta: N2, guvenlik: G1, dosyalar: [{ durum: "M", yol: "a.py" }] });
   assert.equal(turDosyaDegistirdi(geri.ogeler, N2), false);
 });
+
+test("plan_guncelle: arac satiri biten/toplam adim ozetini tasir", async () => {
+  const d = uygula({ tur: "arac", ad: "plan_guncelle", arg: { adimlar: [
+    { adim: "oku", durum: "bitti" }, { adim: "duzelt", durum: "suruyor" }, { step: "test", status: "done" }, "[x] ozet", "[ ] kalan"] } },
+    { tur: "arac", ad: "plan_guncelle", arg: {} }, { tur: "arac", ad: "read_file", arg: { path: "a.py" } });
+  assert.deepEqual(d.ogeler.map((o) => [o.ad, o.hedef]), [["plan_guncelle", "3/5"], ["plan_guncelle", ""], ["read_file", "a.py"]]);
+});
