@@ -132,6 +132,12 @@ export function App() {
             }
           : s)));
         return;
+      case "dosya_silindi":
+        // Agactan silindi: acik sekmesi kapanir, agac yenilenir.
+        if (String(o.klasor) !== klasorRef.current) return;
+        setSekmeler((ss) => ss.filter((s) => s.yol !== String(o.yol) && !(o.klasor_mu && s.yol.startsWith(String(o.yol) + "/"))));
+        tazeleIste();
+        return;
       case "tur_bitti":
       case "geri_alindi":
       case "dosya_geri_alindi":
@@ -322,6 +328,14 @@ export function App() {
       evet: () => void gonder({ tur: "sohbet_sil", id: s.id }),
     });
 
+  const dosyaSil = (yol: string, klasor = false) =>
+    setSoru({
+      baslik: t(klasor ? "klasorSilBaslik" : "dosyaSilBaslik"),
+      ayrinti: t(klasor ? "klasorSilAyrinti" : "dosyaSilAyrinti", { yol }),
+      dugme: t("sil"),
+      evet: () => void gonder({ tur: "dosya_sil", yol }),
+    });
+
   const gonderMesaj = (metin = girdi) => {
     const m = metin.trim();
     if (!m || durum.mesgul) return;
@@ -455,6 +469,8 @@ export function App() {
                 seciliYol={aktifSekme}
                 ac={dosyaAc}
                 ekle={sohbeteEkle}
+                sil={dosyaSil}
+                mesgul={durum.mesgul}
                 yenile={() => void gonder({ tur: "dosya_listesi" })}
               />
             </div>

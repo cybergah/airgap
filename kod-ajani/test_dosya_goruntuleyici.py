@@ -115,6 +115,42 @@ class PanelDosyaKomutlariTesti(unittest.TestCase):
         self.assertEqual(olay["liste"], ["a.py", "src/b.py"])
         self.assertIs(olay["kesildi"], False)
 
+    def test_dosya_sil_siler_ve_tum_sayfalara_bildirir(self):
+        self.uyg.klasor = str(self.kok)
+        olaylar = []
+        with patch.object(self.uyg, "yayinla", lambda o, kaydet=True: olaylar.append(o)), \
+                patch.object(u, "cop_kutusuna", lambda h: (h.unlink(), True)[1]):
+            self.komut(tur="dosya_sil", yol="a.py")
+        self.assertEqual(olaylar, [{"tur": "dosya_silindi", "klasor": str(self.kok), "yol": "a.py", "klasor_mu": False}])
+        self.assertFalse((self.kok / "a.py").exists())
+
+    def test_alt_klasor_icindekilerle_silinir(self):
+        (self.kok / "alt" / "ic").mkdir(parents=True)
+        (self.kok / "alt" / "ic" / "b.py").write_text("x", encoding="utf-8")
+        self.uyg.klasor = str(self.kok)
+        olaylar = []
+        with patch.object(self.uyg, "yayinla", lambda o, kaydet=True: olaylar.append(o)), \
+                patch.object(u, "cop_kutusuna", lambda h: (u.shutil.rmtree(h), True)[1]):
+            self.komut(tur="dosya_sil", yol="alt")
+        self.assertEqual(olaylar, [{"tur": "dosya_silindi", "klasor": str(self.kok), "yol": "alt", "klasor_mu": True}])
+        self.assertFalse((self.kok / "alt").exists())
+        self.assertTrue((self.kok / "a.py").exists())
+
+    def test_dosya_sil_sinirlari(self):
+        (self.g / "disari.txt").write_text("x", encoding="utf-8")
+        (self.kok / ".env").write_text("A=1", encoding="utf-8")
+        (self.kok / ".git").mkdir()
+        self.uyg.klasor = str(self.kok)
+        olaylar = []
+        with patch.object(self.uyg, "yayinla", lambda o, kaydet=True: olaylar.append(o)), \
+                patch.object(u, "cop_kutusuna", lambda h: self.fail("silinmemeliydi")):
+            for yol in ("../disari.txt", str(self.g / "disari.txt"), ".env", ".git", "yok.py", ".", ""):
+                self.komut(tur="dosya_sil", yol=yol)
+            self.uyg.mesgul = True
+            self.komut(tur="dosya_sil", yol="a.py")
+        self.assertEqual([o["tur"] for o in olaylar], ["uyari"] * 8)
+        self.assertTrue(self.kok.exists() and (self.kok / ".git").exists() and(self.g / "disari.txt").exists() and (self.kok / ".env").exists() and (self.kok / "a.py").exists())
+
     def test_liste_sinirda_kesildi_bildirilir(self):
         for i in range(5):
             (self.kok / f"d{i}.py").write_text("x", encoding="utf-8")

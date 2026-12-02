@@ -228,6 +228,59 @@ def proje_dosyalari(klasor: str) -> list[str]:
     return liste
 
 
+def cop_kutusuna(hedef: Path) -> bool:
+    """Dosyayi ya da klasoru Geri Donusum Kutusu'na gonderir (Windows); baska sistemde kalici siler. Basarili ise True."""
+    if os.name != "nt":
+        try:
+            if hedef.is_dir():
+                shutil.rmtree(hedef)
+            else:
+                hedef.unlink()
+            return True
+        except OSError:
+            return False
+    import ctypes
+    from ctypes import wintypes
+
+    class Islem(ctypes.Structure):  # SHFILEOPSTRUCTW
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", ctypes.c_void_p), ("pTo", ctypes.c_void_p),
+                    ("fFlags", ctypes.c_uint16), ("fAnyOperationsAborted", wintypes.BOOL),
+                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", ctypes.c_void_p)]
+
+    kaynak = ctypes.create_unicode_buffer(str(hedef) + "\0")  # liste cift sifirla biter
+    # FO_DELETE; FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI (soruyu panel sorar)
+    islem = Islem(None, 3, ctypes.addressof(kaynak), None, 0x0004 | 0x0010 | 0x0040 | 0x0400, False, None, None)
+    try:
+        kod = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(islem))
+    except OSError:
+        return False
+    return kod == 0 and not islem.fAnyOperationsAborted and not hedef.exists()
+
+
+def dosya_sil(klasor: str, yol: str) -> dict:
+    """Dosya agacindan dosya ya da alt klasor silme: {"yol": goreli, "klasor_mu": ...} ya da {"hata": kod}.
+    Sinirlar dosya_oku ile ayni: proje disi yol, gizli dosya ve .git silinmez; proje klasorunun kendisi de silinmez.
+    Klasor icindekilerle birlikte gider (agacta gorunmeyen .env, __pycache__ dahil)."""
+    sys.path.insert(0, str(KAYNAK))
+    import ajan
+    kok = Path(klasor).resolve()
+    try:
+        hedef = (kok / str(yol).replace("\\", "/").strip()).resolve()
+        goreli = hedef.relative_to(kok).as_posix()
+    except (OSError, ValueError):
+        return {"hata": "proje_disi"}
+    if ".git" in goreli.lower().split("/") or ajan.gizli_mi(goreli):
+        return {"hata": "gizli"}
+    if hedef == kok:
+        return {"hata": "kok"}
+    if not hedef.exists():
+        return {"hata": "yok"}
+    klasor_mu = hedef.is_dir()
+    if not cop_kutusuna(hedef):
+        return {"hata": "silinemedi"}
+    return {"yol": goreli, "klasor_mu": klasor_mu}
+
+
 GORUNTU_SINIRI = 2_000_000  # bayt; goruntuleyicide gosterilen en buyuk dosya
 
 
@@ -748,6 +801,22 @@ class Uygulama:
             # Salt okunur goruntuleyici: yalniz istegi yapan sayfaya gider, gecmise yazilmaz.
             yol = str(m.get("yol", ""))
             m["_kuyruk"].put({"tur": "dosya_icerik", "klasor": self.klasor, "yol": yol, **dosya_oku(self.klasor, yol)})
+        elif tur == "dosya_sil" and self.klasor:
+            # Dosya agacindaki cop dugmesi (panel once sorar). Ajan calisirken silinmez: tur ortasinda dosya kaybolmasin.
+            if self.mesgul:
+                self.yayinla({"tur": "uyari", "metin": self.L("Ajan çalışırken dosya silinemez; önce durdur.", "Stop the agent before deleting files.")}, kaydet=False)
+                return
+            sonuc = dosya_sil(self.klasor, str(m.get("yol", "")))
+            if "hata" in sonuc:
+                neden = {
+                    "proje_disi": self.L("yol proje klasörünün dışında", "the path is outside the project folder"),
+                    "gizli": self.L("gizli bilgi içerebilecek dosyalar ve .git buradan silinmez", "files that may hold secrets and .git are not deleted from here"),
+                    "kok": self.L("proje klasörünün kendisi buradan silinmez", "the project folder itself is not deleted from here"),
+                    "yok": self.L("bulunamadı", "not found"),
+                }.get(sonuc["hata"], self.L("başka bir programda açık ya da yazma izni yok", "it is open in another program or is not writable"))
+                self.yayinla({"tur": "uyari", "metin": self.L("Silinemedi: ", "Could not delete: ") + neden}, kaydet=False)
+            else:
+                self.yayinla({"tur": "dosya_silindi", "klasor": self.klasor, **sonuc}, kaydet=False)
         elif tur == "goster" and self.klasor:
             # Dosyayi Gezgin'de secili gosterir; acmaz (bir .py ya da .bat dosyasini acmak onu calistirabilir).
             kok = Path(self.klasor).resolve()

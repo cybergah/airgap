@@ -137,6 +137,18 @@ const METINLER = {
   dosyaSiniri: ["Yalnız ilk 5000 dosya gösteriliyor.", "Showing the first 5000 files only."],
   yukleniyor: ["Yükleniyor…", "Loading…"],
   sohbeteEkle: ["Sohbete ekle (@)", "Add to chat (@)"],
+  dosyayiSil: ["Dosyayı sil", "Delete file"],
+  dosyaSilBaslik: ["Dosya silinsin mi?", "Delete this file?"],
+  dosyaSilAyrinti: [
+    "“{yol}” proje klasöründen silinir ve Geri Dönüşüm Kutusu'na gönderilir.",
+    "“{yol}” is removed from the project folder and sent to the Recycle Bin.",
+  ],
+  klasoruSil: ["Klasörü sil", "Delete folder"],
+  klasorSilBaslik: ["Klasör silinsin mi?", "Delete this folder?"],
+  klasorSilAyrinti: [
+    "“{yol}” klasörü, içindeki her şeyle birlikte (burada görünmeyen .env gibi dosyalar dahil) proje klasöründen silinir ve Geri Dönüşüm Kutusu'na gönderilir.",
+    "The folder “{yol}” and everything in it (including files not shown here, such as .env) is removed from the project folder and sent to the Recycle Bin.",
+  ],
   goruntuleyicideAc: ["Görüntüleyicide aç", "Open in viewer"],
   goruntuleyici: ["Dosya görüntüleyici", "File viewer"],
   sekmeKapat: ["Sekmeyi kapat", "Close tab"],

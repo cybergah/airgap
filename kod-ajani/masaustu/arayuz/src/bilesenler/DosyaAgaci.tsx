@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import {
-  AtSign, ChevronRight, ChevronsDownUp, File, FileCode2, FileJson, FileText, Folder, FolderOpen, RefreshCw, Search, X,
+  AtSign, ChevronRight, ChevronsDownUp, File, FileCode2, FileJson, FileText, Folder, FolderOpen, RefreshCw, Search, Trash2, X,
 } from "lucide-react";
 import { useT } from "../dil";
 import { agacKur, filtrele, satirlar, ustKlasorler } from "../agac";
@@ -23,12 +23,14 @@ type Ozellikler = {
   seciliYol: string | null;
   ac: (yol: string) => void;
   ekle: (yol: string) => void;
+  sil: (yol: string, klasor?: boolean) => void;
+  mesgul: boolean;
   yenile: () => void;
 };
 
 /** Proje dosya agaci (Explorer): klasorler acilip kapanir, dosyaya tiklayinca goruntuleyicide acilir,
  *  "@" ile mesaj kutusuna eklenir. Gizli/atlanan klasorler (.git, node_modules, dist...) sunucuda elenir. */
-export function DosyaAgaci({ dosyalar, kesildi, seciliYol, ac, ekle, yenile }: Ozellikler) {
+export function DosyaAgaci({ dosyalar, kesildi, seciliYol, ac, ekle, sil, mesgul, yenile }: Ozellikler) {
   const t = useT();
   const [acik, setAcik] = useState<Set<string>>(() => new Set());
   const [sorgu, setSorgu] = useState("");
@@ -80,6 +82,16 @@ export function DosyaAgaci({ dosyalar, kesildi, seciliYol, ac, ekle, yenile }: O
       >
         <AtSign size={12} />
       </button>
+      <button
+        type="button"
+        onClick={() => sil(yol)}
+        disabled={mesgul}
+        title={t("dosyayiSil")}
+        aria-label={`${t("dosyayiSil")}: ${yol}`}
+        className="mr-1 shrink-0 rounded p-0.5 text-soluk opacity-0 transition hover:bg-yuzey-2 hover:text-sil focus:opacity-100 disabled:opacity-0 group-hover:opacity-100 group-hover:disabled:opacity-40"
+      >
+        <Trash2 size={12} />
+      </button>
     </div>
   );
 
@@ -130,19 +142,30 @@ export function DosyaAgaci({ dosyalar, kesildi, seciliYol, ac, ekle, yenile }: O
         ) : gorunen.length ? (
           gorunen.map((s) =>
             s.klasor ? (
-              <button
-                key={s.yol}
-                type="button"
-                onClick={() => degistir(s.yol)}
-                title={s.yol}
-                aria-expanded={s.acik}
-                className="flex w-full items-center gap-1 rounded-md py-[3px] pr-2 text-left text-[12.5px] text-soluk transition hover:bg-yuzey/60 hover:text-metin"
-                style={{ paddingLeft: 8 + s.derinlik * 12 }}
-              >
-                <ChevronRight size={13} className={clsx("shrink-0 transition-transform duration-150", s.acik && "rotate-90")} />
-                {s.acik ? <FolderOpen size={13} className="shrink-0 text-vurgu/80" /> : <Folder size={13} className="shrink-0 opacity-70" />}
-                <span className="truncate">{s.ad}</span>
-              </button>
+              <div key={s.yol} className="group flex items-center rounded-md text-soluk transition hover:bg-yuzey/60 hover:text-metin">
+                <button
+                  type="button"
+                  onClick={() => degistir(s.yol)}
+                  title={s.yol}
+                  aria-expanded={s.acik}
+                  className="flex min-w-0 flex-1 items-center gap-1 py-[3px] pr-1 text-left text-[12.5px]"
+                  style={{ paddingLeft: 8 + s.derinlik * 12 }}
+                >
+                  <ChevronRight size={13} className={clsx("shrink-0 transition-transform duration-150", s.acik && "rotate-90")} />
+                  {s.acik ? <FolderOpen size={13} className="shrink-0 text-vurgu/80" /> : <Folder size={13} className="shrink-0 opacity-70" />}
+                  <span className="truncate">{s.ad}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sil(s.yol, true)}
+                  disabled={mesgul}
+                  title={t("klasoruSil")}
+                  aria-label={`${t("klasoruSil")}: ${s.yol}`}
+                  className="mr-1 shrink-0 rounded p-0.5 text-soluk opacity-0 transition hover:bg-yuzey-2 hover:text-sil focus:opacity-100 disabled:opacity-0 group-hover:opacity-100 group-hover:disabled:opacity-40"
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
             ) : (
               dosyaSatiri(s.yol, s.ad, s.derinlik)
             ),
