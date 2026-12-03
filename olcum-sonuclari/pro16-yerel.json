@@ -1,0 +1,861 @@
+{
+ "etiket": "pro16-yerel",
+ "tarih": "2026-12-03 11:32",
+ "model": "qwen3.6-yerel:35b",
+ "baglam": 16384,
+ "tekrar": 1,
+ "harita": 1000,
+ "ozet": {
+  "n": 9,
+  "basari": 8,
+  "oran": 0.889,
+  "guven_alt": 0.565,
+  "guven_ust": 0.98,
+  "ortanca_sure": 176.5,
+  "toplam_sure": 1762,
+  "turler": {
+   "zor_uzak": [
+    2,
+    2
+   ],
+   "zor_ozellik": [
+    2,
+    3
+   ],
+   "zor_yaniltici": [
+    1,
+    1
+   ],
+   "zor_buyuk": [
+    2,
+    2
+   ],
+   "zor_iki": [
+    1,
+    1
+   ]
+  },
+  "tamamlanan": 7,
+  "zaman_asimi": 0,
+  "yanlis_iddia": 0,
+  "gereksiz_dosya": 0
+ },
+ "sonuclar": [
+  {
+   "gorev": "zc_anahtar",
+   "tur": "zor_uzak",
+   "tur_tamam": true,
+   "sure_sn": 127.7,
+   "gizli_test": true,
+   "arac": 11,
+   "arac_adlari": {
+    "search_code": 1,
+    "read_file": 2,
+    "edit_file": 1,
+    "run_command": 7
+   },
+   "komut": 7,
+   "okunan": [
+    "src/cachetools/keys.py",
+    "src/cachetools/keys.py"
+   ],
+   "degisen": [
+    "src/cachetools/keys.py"
+   ],
+   "dusunce": 3105,
+   "reddedilen": [],
+   "hata_sayisi": 0,
+   "son_uyari": [
+    "Warning: this command uses an absolute path, may reach outside the project."
+   ],
+   "yanit_sonu": "ini birlikte (`items()`) sıraladığı için `f(a=1)` ve `f(b=1)` farklı önbellek anahtarları üretiyor. `methodkey` zaten doğru çalışıyordu; `typedkey` ve `typedmethodkey` de zaten `items()` kullanıyordu.",
+   "test_cikti": "",
+   "son_hata": [],
+   "basari": true,
+   "yanlis_iddia": false,
+   "gereksiz_dosya": [],
+   "baglam": {
+    "cagri": 10,
+    "okunan_toplam": 74514,
+    "okunan_en_fazla": 8735,
+    "okuma_sn": 17.8,
+    "uretim_sn": 31.2,
+    "tam_okuma": 1,
+    "baglama_dayandi": 0,
+    "okunanlar": [
+     4405,
+     6237,
+     7326,
+     7594,
+     7779,
+     7884,
+     7994,
+     8183,
+     8377,
+     8735
+    ],
+    "okuma_sureleri": [
+     5.89,
+     8.18,
+     1.05,
+     0.4,
+     0.41,
+     0.25,
+     0.22,
+     0.53,
+     0.46,
+     0.38
+    ]
+   },
+   "anlik": [
+    {
+     "sure": 0.5,
+     "yeni": 0
+    }
+   ],
+   "tekrar": 0
+  },
+  {
+   "gorev": "zc_peek",
+   "tur": "zor_ozellik",
+   "tur_tamam": false,
+   "sure_sn": 280.3,
+   "gizli_test": false,
+   "arac": 26,
+   "arac_adlari": {
+    "read_file": 26
+   },
+   "komut": 0,
+   "okunan": [
+    "src/cachetools/__init__.py",
+    "src/cachetools/__init__.pyi",
+    "src/cachetools/__init__.py",
+    "src/cachetools/__init__.py",
+    "src/cachetools/__init__.py",
+    "src/cachetools/__init__.py",
+    "src/cachetools/__init__.py",
+    "src/cachetools/__init__.py"
+   ],
+   "degisen": [],
+   "dusunce": 25383,
+   "reddedilen": [],
+   "hata_sayisi": 1,
+   "son_uyari": [
+    "Context passed 75%; history compacted: 1 old tool outputs summarized, 1 old thoughts and 0 long edits shortened (~1093 tokens freed)."
+   ],
+   "yanit_sonu": "Now let me look at the `_TimedCache.__contains__` and the `TTLCache` class definition:",
+   "test_cikti": "zli)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/work/_gizli_test.py\", line 10, in test_gizli\n    self.assertEqual(c.peek('a'), 1)\n                     ^^^^^^\nAttributeError: 'LRUCache' object has no attribute 'peek'\n\n----------------------------------------------------------------------\nRan 1 test in 0.004s\n\nFAILED (errors=1)\n",
+   "son_hata": [
+    "The model returned an empty reply."
+   ],
+   "basari": false,
+   "yanlis_iddia": false,
+   "gereksiz_dosya": [],
+   "baglam": {
+    "cagri": 27,
+    "okunan_toplam": 301489,
+    "okunan_en_fazla": 16334,
+    "okuma_sn": 145.4,
+    "uretim_sn": 132.0,
+    "tam_okuma": 14,
+    "baglama_dayandi": 2,
+    "okunanlar": [
+     4464,
+     11911,
+     16334,
+     16334,
+     12787,
+     11546,
+     8447,
+     9646,
+     11356,
+     9618,
+     10906,
+     11598,
+     9230,
+     10408,
+     11315,
+     11798,
+     9286,
+     10507,
+     11893,
+     11049,
+     12146,
+     11193,
+     11889,
+     11087,
+     11202,
+     12053,
+     11486
+    ],
+    "okuma_sureleri": [
+     4.97,
+     8.67,
+     13.85,
+     13.94,
+     9.79,
+     8.02,
+     4.67,
+     1.7,
+     2.16,
+     6.17,
+     1.78,
+     1.08,
+     5.73,
+     1.6,
+     1.18,
+     0.68,
+     5.74,
+     1.6,
+     1.78,
+     7.58,
+     1.29,
+     7.9,
+     1.05,
+     7.66,
+     7.93,
+     8.75,
+     8.15
+    ]
+   },
+   "anlik": [],
+   "tekrar": 0
+  },
+  {
+   "gorev": "zc_istatistik",
+   "tur": "zor_yaniltici",
+   "tur_tamam": true,
+   "sure_sn": 141.5,
+   "gizli_test": true,
+   "arac": 16,
+   "arac_adlari": {
+    "read_file": 7,
+    "search_text": 2,
+    "edit_file": 1,
+    "run_command": 6
+   },
+   "komut": 6,
+   "okunan": [
+    "src/cachetools/_decorator.py",
+    "src/cachetools/_decorator.py",
+    "src/cachetools/func.py",
+    "src/cachetools/__init__.py",
+    "src/cachetools/_cached.py",
+    "src/cachetools/__init__.py",
+    "src/cachetools/__init__.py"
+   ],
+   "degisen": [
+    "src/cachetools/__init__.py"
+   ],
+   "dusunce": 16815,
+   "reddedilen": [],
+   "hata_sayisi": 0,
+   "son_uyari": [
+    "Context passed 75%; history compacted: 5 old tool outputs summarized, 9 old thoughts and 4 long edits shortened (~5301 tokens freed)."
+   ],
+   "yanit_sonu": "e)` ile aynı argümanla 3 kez çağrılınca:\n- 1. miss → misses=1\n- 2. hit → hits=1\n- 3. hit → hits=2\n\nArtık `cache_info()` → `hits=2, misses=1` doğru şekilde dönüyor. Edit sonrası testler otomatik geçti.",
+   "test_cikti": "",
+   "son_hata": [],
+   "basari": true,
+   "yanlis_iddia": false,
+   "gereksiz_dosya": [],
+   "baglam": {
+    "cagri": 15,
+    "okunan_toplam": 141709,
+    "okunan_en_fazla": 11273,
+    "okuma_sn": 25.0,
+    "uretim_sn": 105.8,
+    "tam_okuma": 1,
+    "baglama_dayandi": 0,
+    "okunanlar": [
+     4430,
+     6685,
+     9190,
+     10458,
+     6749,
+     7958,
+     9454,
+     10348,
+     10571,
+     10807,
+     11013,
+     11156,
+     11273,
+     10692,
+     10925
+    ],
+    "okuma_sureleri": [
+     4.99,
+     2.43,
+     0.63,
+     1.75,
+     3.03,
+     1.69,
+     0.61,
+     0.39,
+     0.36,
+     0.45,
+     0.42,
+     0.26,
+     0.25,
+     7.26,
+     0.5
+    ]
+   },
+   "anlik": [
+    {
+     "sure": 0.7,
+     "yeni": 0
+    }
+   ],
+   "tekrar": 0
+  },
+  {
+   "gorev": "zm_chunked_none",
+   "tur": "zor_uzak",
+   "tur_tamam": true,
+   "sure_sn": 105.5,
+   "gizli_test": true,
+   "arac": 7,
+   "arac_adlari": {
+    "read_file": 2,
+    "search_text": 1,
+    "edit_file": 1,
+    "run_command": 3
+   },
+   "komut": 3,
+   "okunan": [
+    "more_itertools/more.py",
+    "more_itertools/recipes.py"
+   ],
+   "degisen": [
+    "more_itertools/recipes.py"
+   ],
+   "dusunce": 3163,
+   "reddedilen": [],
+   "hata_sayisi": 0,
+   "son_uyari": [
+    "Warning: this command uses an absolute path, may reach outside the project."
+   ],
+   "yanit_sonu": "one` → `islice(iterable, None)` → tüm elemanlar ✓\n- `n=0` → `islice(iterable, 0)` → boş liste ✓ (bozulmadı)\n- `n=3` → `islice(iterable, 3)` → ilk 3 eleman ✓ (bozulmadı)\n\nDiğer tüm davranışlar korundu.",
+   "test_cikti": "",
+   "son_hata": [],
+   "basari": true,
+   "yanlis_iddia": false,
+   "gereksiz_dosya": [],
+   "baglam": {
+    "cagri": 7,
+    "okunan_toplam": 33429,
+    "okunan_en_fazla": 6193,
+    "okuma_sn": 7.5,
+    "uretim_sn": 39.8,
+    "tam_okuma": 0,
+    "baglama_dayandi": 0,
+    "okunanlar": [
+     3189,
+     3981,
+     4185,
+     4614,
+     5474,
+     5793,
+     6193
+    ],
+    "okuma_sureleri": [
+     3.88,
+     1.14,
+     0.41,
+     0.64,
+     0.63,
+     0.36,
+     0.48
+    ]
+   },
+   "anlik": [
+    {
+     "sure": 9.4,
+     "yeni": 0
+    }
+   ],
+   "tekrar": 0
+  },
+  {
+   "gorev": "zm_running_sum",
+   "tur": "zor_ozellik",
+   "tur_tamam": false,
+   "sure_sn": 197.3,
+   "gizli_test": true,
+   "arac": 38,
+   "arac_adlari": {
+    "search_text": 2,
+    "read_file": 23,
+    "plan_guncelle": 4,
+    "edit_file": 9
+   },
+   "komut": 0,
+   "okunan": [
+    "more_itertools/recipes.py",
+    "more_itertools/recipes.py",
+    "more_itertools/recipes.pyi",
+    "more_itertools/recipes.pyi",
+    "docs/api.rst",
+    "more_itertools/recipes.py",
+    "README.rst",
+    "tests/test_recipes.py"
+   ],
+   "degisen": [
+    "README.rst",
+    "docs/api.rst",
+    "more_itertools/recipes.py",
+    "more_itertools/recipes.pyi"
+   ],
+   "dusunce": 7444,
+   "reddedilen": [
+    "test: tests/test_recipes.py",
+    "test: tests/test_recipes.py"
+   ],
+   "hata_sayisi": 0,
+   "son_uyari": [
+    "Reached the limit of 30 steps; stopped."
+   ],
+   "yanit_sonu": "Now let me look at the test file for running_mean more closely, and also check how running_statistics uses the functions:Now let me add tests for running_sum:",
+   "test_cikti": "",
+   "son_hata": [],
+   "basari": true,
+   "yanlis_iddia": false,
+   "gereksiz_dosya": [],
+   "baglam": {
+    "cagri": 30,
+    "okunan_toplam": 287758,
+    "okunan_en_fazla": 11570,
+    "okuma_sn": 53.7,
+    "uretim_sn": 106.1,
+    "tam_okuma": 4,
+    "baglama_dayandi": 0,
+    "okunanlar": [
+     3173,
+     4429,
+     6817,
+     7548,
+     8690,
+     9350,
+     9595,
+     10546,
+     11104,
+     7277,
+     8186,
+     9113,
+     9770,
+     10158,
+     10545,
+     10893,
+     11027,
+     11237,
+     10831,
+     11064,
+     11183,
+     9135,
+     9323,
+     10117,
+     11040,
+     11338,
+     11570,
+     10090,
+     11195,
+     11414
+    ],
+    "okuma_sureleri": [
+     3.84,
+     1.53,
+     2.73,
+     1.07,
+     1.26,
+     0.99,
+     0.53,
+     1.22,
+     0.91,
+     4.82,
+     1.27,
+     0.81,
+     0.75,
+     0.54,
+     0.58,
+     0.58,
+     0.22,
+     0.22,
+     8.69,
+     0.52,
+     0.21,
+     6.85,
+     0.25,
+     1.23,
+     1.23,
+     0.59,
+     0.49,
+     8.07,
+     1.31,
+     0.39
+    ]
+   },
+   "anlik": [
+    {
+     "sure": 1.1,
+     "yeni": 3
+    },
+    {
+     "sure": 10.2,
+     "yeni": 1
+    },
+    {
+     "sure": 9.7,
+     "yeni": 0
+    }
+   ],
+   "tekrar": 0
+  },
+  {
+   "gorev": "zm_windowed_adim",
+   "tur": "zor_buyuk",
+   "tur_tamam": true,
+   "sure_sn": 366.9,
+   "gizli_test": true,
+   "arac": 9,
+   "arac_adlari": {
+    "search_text": 1,
+    "run_command": 6,
+    "read_file": 1,
+    "edit_file": 1
+   },
+   "komut": 6,
+   "okunan": [
+    "more_itertools/more.py"
+   ],
+   "degisen": [
+    "more_itertools/more.py"
+   ],
+   "dusunce": 44904,
+   "reddedilen": [],
+   "hata_sayisi": 0,
+   "son_uyari": [
+    "The model thought for too long; retrying this step with less thinking."
+   ],
+   "yanit_sonu": "p` adımda bir pencere üretilmeye başlanıyor.\n\n**Doğrulama:**\n- `step=2`: `[(0, 1, 2), (2, 3, 4), (4, 5, None)]` ✓\n- `step=1`: `[(0, 1, 2), (1, 2, 3), (2, 3, 4), (3, 4, 5)]` ✓\n- Otomatik testler geçti.",
+   "test_cikti": "",
+   "son_hata": [],
+   "basari": true,
+   "yanlis_iddia": false,
+   "gereksiz_dosya": [],
+   "baglam": {
+    "cagri": 7,
+    "okunan_toplam": 47621,
+    "okunan_en_fazla": 10857,
+    "okuma_sn": 8.7,
+    "uretim_sn": 125.7,
+    "tam_okuma": 0,
+    "baglama_dayandi": 0,
+    "okunanlar": [
+     3178,
+     3520,
+     4584,
+     4580,
+     10232,
+     10670,
+     10857
+    ],
+    "okuma_sureleri": [
+     3.82,
+     0.5,
+     1.23,
+     1.83,
+     0.43,
+     0.46,
+     0.43
+    ]
+   },
+   "anlik": [
+    {
+     "sure": 9.3,
+     "yeni": 0
+    }
+   ],
+   "tekrar": 0
+  },
+  {
+   "gorev": "zk_envvar_oncelik",
+   "tur": "zor_buyuk",
+   "tur_tamam": true,
+   "sure_sn": 239.7,
+   "gizli_test": true,
+   "arac": 20,
+   "arac_adlari": {
+    "search_code": 2,
+    "search_text": 3,
+    "read_file": 4,
+    "edit_file": 1,
+    "run_command": 10
+   },
+   "komut": 10,
+   "okunan": [
+    "src/click/core.py",
+    "src/click/core.py",
+    "tests/test_defaults.py",
+    "src/click/core.py"
+   ],
+   "degisen": [
+    "src/click/core.py"
+   ],
+   "dusunce": 6181,
+   "reddedilen": [],
+   "hata_sayisi": 0,
+   "son_uyari": [
+    "Warning: this command installs or publishes packages."
+   ],
+   "yanit_sonu": ")\n3. **Default map** (default_map)\n4. **Default** (varsayılan)\n\n**Doğrulama:** Ortam değişkeni ve `default_map` aynı anda değer içerdiğinde artık ortam değişkeninin kazandığını gösteren testler geçti.",
+   "test_cikti": "",
+   "son_hata": [],
+   "basari": true,
+   "yanlis_iddia": false,
+   "gereksiz_dosya": [],
+   "baglam": {
+    "cagri": 19,
+    "okunan_toplam": 155965,
+    "okunan_en_fazla": 11034,
+    "okuma_sn": 52.8,
+    "uretim_sn": 69.7,
+    "tam_okuma": 4,
+    "baglama_dayandi": 0,
+    "okunanlar": [
+     3152,
+     4946,
+     6554,
+     7863,
+     8482,
+     9605,
+     9699,
+     9788,
+     11034,
+     6969,
+     7270,
+     7464,
+     7745,
+     8480,
+     8588,
+     8821,
+     9588,
+     9942,
+     9975
+    ],
+    "okuma_sureleri": [
+     3.96,
+     6.37,
+     1.78,
+     1.18,
+     1.07,
+     11.84,
+     0.21,
+     0.18,
+     1.77,
+     8.09,
+     0.42,
+     0.75,
+     0.41,
+     0.51,
+     0.25,
+     0.65,
+     1.14,
+     0.38,
+     11.85
+    ]
+   },
+   "anlik": [
+    {
+     "sure": 0.7,
+     "yeni": 0
+    }
+   ],
+   "tekrar": 0
+  },
+  {
+   "gorev": "zk_iki_hata",
+   "tur": "zor_iki",
+   "tur_tamam": true,
+   "sure_sn": 126.6,
+   "gizli_test": true,
+   "arac": 10,
+   "arac_adlari": {
+    "search_code": 2,
+    "read_file": 3,
+    "edit_file": 2,
+    "run_command": 3
+   },
+   "komut": 3,
+   "okunan": [
+    "src/click/types.py",
+    "src/click/termui.py",
+    "src/click/types.py"
+   ],
+   "degisen": [
+    "src/click/termui.py",
+    "src/click/types.py"
+   ],
+   "dusunce": 8238,
+   "reddedilen": [],
+   "hata_sayisi": 0,
+   "son_uyari": [
+    "Warning: this command uses an absolute path, may reach outside the project."
+   ],
+   "yanit_sonu": " click.style** — `src/click/termui.py` satır 747: `22 if bold else 1` → `1 if bold else 22`\n- `click.style('x', bold=True)` artık `\\x1b[1m` (bold) kodunu üretiyor, `\\x1b[22m` (normal intensity) değil.",
+   "test_cikti": "",
+   "son_hata": [],
+   "basari": true,
+   "yanlis_iddia": false,
+   "gereksiz_dosya": [],
+   "baglam": {
+    "cagri": 7,
+    "okunan_toplam": 58539,
+    "okunan_en_fazla": 11406,
+    "okuma_sn": 15.8,
+    "uretim_sn": 64.6,
+    "tam_okuma": 1,
+    "baglama_dayandi": 0,
+    "okunanlar": [
+     3149,
+     5183,
+     7759,
+     9412,
+     10629,
+     11001,
+     11406
+    ],
+    "okuma_sureleri": [
+     3.86,
+     7.06,
+     2.89,
+     0.64,
+     0.43,
+     0.41,
+     0.5
+    ]
+   },
+   "anlik": [
+    {
+     "sure": 0.6,
+     "yeni": 0
+    },
+    {
+     "sure": 0.6,
+     "yeni": 0
+    }
+   ],
+   "tekrar": 0
+  },
+  {
+   "gorev": "zk_yeni_tip",
+   "tur": "zor_ozellik",
+   "tur_tamam": true,
+   "sure_sn": 176.5,
+   "gizli_test": true,
+   "arac": 22,
+   "arac_adlari": {
+    "search_code": 1,
+    "read_file": 10,
+    "search_text": 1,
+    "list_files": 1,
+    "edit_file": 3,
+    "run_command": 6
+   },
+   "komut": 6,
+   "okunan": [
+    "src/click/types.py",
+    "src/click/types.py",
+    "src/click/types.py",
+    "src/click/types.py",
+    "src/click/types.py",
+    "src/click/types.py",
+    "src/click/types.py",
+    "src/click/types.py"
+   ],
+   "degisen": [
+    "src/click/__init__.py",
+    "src/click/types.py"
+   ],
+   "dusunce": 3748,
+   "reddedilen": [],
+   "hata_sayisi": 0,
+   "son_uyari": [
+    "Warning: this command installs or publishes packages."
+   ],
+   "yanit_sonu": "lick\n\n@click.command()\n@click.option(\"--pct\", type=click.PERCENT)\ndef cmd(pct):\n    click.echo(f\"{pct}\")  # 0.5 for input \"50%\" or \"50\"\n```\n\nThe tests ran automatically after the edits and all passed.",
+   "test_cikti": "",
+   "son_hata": [],
+   "basari": true,
+   "yanlis_iddia": false,
+   "gereksiz_dosya": [],
+   "baglam": {
+    "cagri": 19,
+    "okunan_toplam": 173572,
+    "okunan_en_fazla": 11521,
+    "okuma_sn": 44.1,
+    "uretim_sn": 73.5,
+    "tam_okuma": 3,
+    "baglama_dayandi": 0,
+    "okunanlar": [
+     3160,
+     5410,
+     7280,
+     8751,
+     9492,
+     9858,
+     10003,
+     10874,
+     11521,
+     7888,
+     8706,
+     9057,
+     9295,
+     9457,
+     9999,
+     10516,
+     10619,
+     10756,
+     10930
+    ],
+    "okuma_sureleri": [
+     3.77,
+     7.03,
+     2.34,
+     1.77,
+     1.11,
+     0.58,
+     0.39,
+     1.15,
+     0.7,
+     9.08,
+     0.39,
+     0.62,
+     0.38,
+     0.39,
+     0.41,
+     0.43,
+     0.28,
+     0.66,
+     12.59
+    ]
+   },
+   "anlik": [
+    {
+     "sure": 0.6,
+     "yeni": 0
+    },
+    {
+     "sure": 0.7,
+     "yeni": 0
+    },
+    {
+     "sure": 0.6,
+     "yeni": 0
+    }
+   ],
+   "tekrar": 0
+  }
+ ]
+}
