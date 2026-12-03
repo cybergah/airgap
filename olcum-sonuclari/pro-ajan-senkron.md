@@ -58,7 +58,7 @@ Hiçbir görevde üç model birden kalmadı.
   yalnız ilk 250 satırı vermesiyle uyumlu: model `cachetools/__init__.py` dosyasını parça parça okuyup adımlarını
   tüketiyor. Eski sürümde bu görev 32K'da 3/3 geçiyordu. Neden kesin olarak ayrıştırılmadı (bağlam da 32K'dan 16K'ya
   indi), ama en olası aday bu değişiklik.
-- **30 adım sınırı:** 27 görevin 7'si sınıra takıldı (3 + 3 + 1); bunların 4'ü yine de gizli testi geçti. Plan
+- **30 adım sınırı:** 27 görevin 7'si sınıra takıldı (3 + 3 + 1); bunların 5'i yine de gizli testi geçti. Plan
   çağrıları da adım harcıyor: `qwen3.6:35b-a3b` `zm_running_sum`'da 29 çağrının 7'sini `plan_guncelle`'ye harcadı,
   bitmemiş plan dürtüsü aldı, turu "bitti" diye kapattı ve gizli test kaldı.
 - **Yazma sonrası doğrulama ve büyük dosya özeti** bu sette bir başarısızlığa yol açmadı; gereksiz dosya değişikliği
@@ -69,7 +69,7 @@ Hiçbir görevde üç model birden kalmadı.
 
 ## 16K ve 32K
 
-`qwen3.6:35b-a3b` aynı kodla 32K bağlamda tek tam tur koştu (2 Aralık 17:57, yarıda kesilen ilk koşu): 7/9, 2329 sn,
+`qwen3.6:35b-a3b` aynı kodla 32K bağlamda tek tam tur koştu (2 Aralık 17:57, yarıda kesilen ilk koşu): 7/9, 2298 sn,
 1 zaman aşımı (`zm_windowed_adim`). 16K'da 6/9, 2135 sn, yine 1 zaman aşımı (aynı görev). Tek tur olduğu için fark
 anlamlı değil; 16K'nın zaman aşımını giderdiği de görülmedi. O turun dosyaları depoya eklenmedi.
 
