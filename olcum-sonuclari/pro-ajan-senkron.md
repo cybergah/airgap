@@ -53,8 +53,9 @@ Hiçbir görevde üç model birden kalmadı.
 
 ## Değişikliklere bağlanabilecek gözlemler
 
-- **`zc_peek`: üç model de dosyayı 26–28 `read_file` çağrısıyla okudu** (toplam araç 26–35), ikisi 30 adım sınırına
-  takılıp kaldı; `qwen3.6-yerel` 26 okumadan sonra tek düzenleme yapamadan bitti. Bu, `read_file`'ın aralıksız çağrıda
+- **`zc_peek`: üç model de dosyayı 26–28 `read_file` çağrısıyla okudu** (toplam araç 26–35) ve ikisi kaldı:
+  `qwen3.6:35b-a3b` 30 adım sınırına takıldı ama geçti, `airgap-ozel` sınıra takılıp kaldı, `qwen3.6-yerel` 26 okumadan
+  sonra hiç düzenleme yapamadan model hatası / boş yanıtla bitti. Bu, `read_file`'ın aralıksız çağrıda
   yalnız ilk 250 satırı vermesiyle uyumlu: model `cachetools/__init__.py` dosyasını parça parça okuyup adımlarını
   tüketiyor. Eski sürümde bu görev 32K'da 3/3 geçiyordu. Neden kesin olarak ayrıştırılmadı (bağlam da 32K'dan 16K'ya
   indi), ama en olası aday bu değişiklik.
