@@ -36,7 +36,7 @@ from pathlib import Path
 # Olculdu: 3 dosyali every_nth gorevini gpt-oss:20b 0/3, qwen3.6:35b-a3b 5/5 cozdu (gercek set). gpt-oss daha hafif secenek.
 VARSAYILAN_MODEL = os.environ.get("KOD_AJANI_MODEL", "qwen3.6:35b-a3b")
 # Ana model hata, bos yanit veya kisa bir ret verince ayni mesaj gecmisiyle bu model denenir. Bos dize kapatir.
-VARSAYILAN_YEDEK_MODEL = os.environ.get("KOD_AJANI_YEDEK_MODEL", "qwen3.6-yerel:35b")
+VARSAYILAN_YEDEK_MODEL = os.environ.get("KOD_AJANI_YEDEK_MODEL", "")
 # Yedek modele gecis tetikleyicileri: arac cagrisi olmayan cevapta bu kaliplardan biri tam kelime olarak gecerse
 # (buyuk/kucuk harf fark etmez) cevap ret sayilir. Tam kelime: "üretmem" "üretmemiz" icinde, "veremem" "verememesi"
 # icinde eslesmez. Kalip eklemek/cikarmak icin yalniz bu listeyi duzenle.

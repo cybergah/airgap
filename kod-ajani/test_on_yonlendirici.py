@@ -340,12 +340,12 @@ class MasaustuTesti(unittest.TestCase):
         return ac.call_args[0][0]
 
     def test_varsayilanlar(self):
-        self.assertEqual(u.VARSAYILAN_AYAR["baglam_boyutu"], 16384)
+        self.assertEqual(u.VARSAYILAN_AYAR["baglam_boyutu"], 32768)
         self.assertTrue(u.VARSAYILAN_AYAR["on_yonlendirici"])
         self.assertEqual(u.BAGLAM_SECENEKLERI, (8192, 16384, 32768))
         self.assertNotIn("baglam", u.VARSAYILAN_AYAR)
         ayar = u.ayar_oku()
-        self.assertEqual((ayar["baglam_boyutu"], ayar["on_yonlendirici"]), (16384, True))
+        self.assertEqual((ayar["baglam_boyutu"], ayar["on_yonlendirici"]), (32768, True))
         self.assertIn("valgrind", ayar["yonlendirme_kelimeleri"])
 
     def test_baglam_boyutu_ajana_num_ctx_olarak_gecer(self):
@@ -387,7 +387,7 @@ class MasaustuTesti(unittest.TestCase):
                 (self.g / "ayarlar.json").write_text(json.dumps({"baglam_boyutu": bozuk, "yonlendirme_kelimeleri": "gdb",
                                                                  "ayar_surumu": 3}), encoding="utf-8")
                 ayar = u.ayar_oku()
-                self.assertEqual(ayar["baglam_boyutu"], 16384)
+                self.assertEqual(ayar["baglam_boyutu"], 32768)
                 self.assertEqual(ayar["yonlendirme_kelimeleri"], u.VARSAYILAN_YONLENDIRME_KELIMELERI)
 
     def test_eski_dosya_guncellenip_yeni_alanlar_yazilir(self):

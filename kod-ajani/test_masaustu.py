@@ -96,9 +96,9 @@ class MasaustuSunucuTesti(unittest.TestCase):
                 self.assertEqual(u.ollama_adresi(), beklenen, deger)
 
     def test_eski_baglam_ayari_baglam_boyutuna_tasinir(self):
-        """Surum 3: "baglam" -> "baglam_boyutu" (varsayilan 16384); kullanicinin elle sectigi deger korunur."""
+        """Surum 3: "baglam" -> "baglam_boyutu" (varsayilan 32768); kullanicinin elle sectigi deger korunur."""
         f = u.VERI / "ayarlar.json"
-        for kayitli, beklenen in (({"baglam": 16384}, 16384), ({"baglam": 8192}, 8192), ({}, 16384),
+        for kayitli, beklenen in (({"baglam": 16384}, 32768), ({"baglam": 8192}, 8192), ({}, 32768),
                                   ({"baglam": 16384, "ayar_surumu": 2}, 16384), ({"baglam": 32768, "ayar_surumu": 2}, 32768),
                                   ({"baglam_boyutu": 8192, "ayar_surumu": 3}, 8192)):
             with self.subTest(kayitli=kayitli):

@@ -63,7 +63,7 @@ class AjanSureci {
     const korumali = [k.globalValue, k.workspaceValue, k.workspaceFolderValue].includes(true);
     return {
       model: a.get("model"),
-      yedekModel: a.get("yedekModel") ?? "qwen3.6-yerel:35b", // bos dize yedegi kapatir
+      yedekModel: a.get("yedekModel") ?? "", // bos dize yedegi kapatir
       gomme: a.get("gommeModeli"),
       dusunme: a.get("dusunmeSeviyesi") || "",
       haritaButcesi: a.get("haritaButcesi") ?? 1000,

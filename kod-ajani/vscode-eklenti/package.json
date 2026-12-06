@@ -2,7 +2,7 @@
   "name": "kod-ajani",
   "displayName": "Airgap",
   "description": "Security-hardened AI coding agent that runs 100% locally with Ollama",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "publisher": "cybergah",
   "private": true,
   "license": "MIT",
@@ -53,8 +53,8 @@
         },
         "kodAjani.yedekModel": {
           "type": "string",
-          "default": "qwen3.6-yerel:35b",
-          "description": "Fallback Ollama model. If the main model fails, replies empty, declines or keeps thinking too long, the chat continues with this model until you start a new chat. Leave empty to turn it off."
+          "default": "",
+          "description": "Fallback Ollama model (empty: off). If the main model fails, replies empty, declines or keeps thinking too long, the chat continues with this model until you start a new chat. Example: qwen2.5-coder:14b."
         },
         "kodAjani.dusunmeSeviyesi": {
           "type": "string",

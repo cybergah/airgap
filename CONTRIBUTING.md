@@ -16,6 +16,8 @@ come before everything else:
 | 📏 **Benchmarks** | Add tasks with hidden tests, or measure other local models. | `kod-ajani/olcum_gorevleri.py`, `olcum.py` |
 | 🗺️ **Repo map** | Better Tree-sitter support for more languages. | `dosya_tanimlari` / `_ts_tanimlari` in `ajan.py` |
 | 🐧 **Linux and macOS** | Unit tests run on all three in CI, but real use with a model has only been tried on Windows. Reports and fixes are welcome. | |
+| 🖥️ **Your GPU's numbers** | Run the hard benchmark on your own card and post the summary. No code needed ([#16](https://github.com/cybergah/airgap/issues/16)). | `kod-ajani/olcum.py --set zor` |
+| 🧪 **Desktop app** | React + TypeScript UI with its own tests (`npm test`); the Python server is `masaustu/uygulama.py`. | `kod-ajani/masaustu/` |
 
 ## Setup
 
@@ -32,6 +34,12 @@ Run the tests before opening a pull request. They do not need a model or a GPU:
 cd kod-ajani && python -B -m unittest discover -p "test_*.py"
 node vscode-eklenti/test/duman.js
 node vscode-eklenti/test/durum.js
+```
+
+For the desktop UI:
+
+```bash
+cd kod-ajani/masaustu/arayuz && npm ci && npm test && npx tsc --noEmit -p .
 ```
 
 Sandbox tests run only when Docker and the `debian:latest` image are available; otherwise

@@ -72,7 +72,8 @@ Hiçbir görevde üç model birden kalmadı.
 
 `qwen3.6:35b-a3b` aynı kodla 32K bağlamda tek tam tur koştu (2 Aralık 17:57, yarıda kesilen ilk koşu): 7/9, 2298 sn,
 1 zaman aşımı (`zm_windowed_adim`). 16K'da 6/9, 2135 sn, yine 1 zaman aşımı (aynı görev). Tek tur olduğu için fark
-anlamlı değil; 16K'nın zaman aşımını giderdiği de görülmedi. O turun dosyaları depoya eklenmedi.
+anlamlı değil; 16K'nın zaman aşımını giderdiği de görülmedi. O turun dosyaları: `pro-qwen36-1.md` / `.json`
+(kaybedilen iki görev: `zm_windowed_adim` zaman aşımı, `zm_running_sum` tur tamamlanmadan `TypeError`).
 
 ## Öneriler
 

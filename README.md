@@ -62,11 +62,14 @@ way a security engineer would: **as untrusted input**.
 | **Approvals** | Every write and every command shows a diff or the exact command line first |
 | **Checkpoints** | Every turn can be undone; checkpoints live outside the project and never touch your `.git` |
 | **Semantic search** | Local embeddings (`nomic-embed-text`); git-ignored files are never indexed |
-| **Repo map** | The most important definitions go to the model every turn (approach adapted from Aider): Python `ast`, Tree-sitter for JavaScript, TypeScript and C#, regex fallback for everything else |
+| **Repo map** | The most important definitions go to the model every turn (approach adapted from Aider): Python `ast`, Tree-sitter for JavaScript, TypeScript and C#, a scope-aware parser for C and C++ (namespaces, classes, `Class::method`, macros), regex fallback for everything else |
+| **Context compaction** | When the history passes 75% of the context, old tool outputs shrink to one-line summaries (which call, how many lines, first and last lines). Your messages, the plan and the last 6 messages are kept |
 | **Selection edit** | Select code, press **Ctrl+Alt+K**, describe the change, review the diff, apply or reject |
 | **Live status** | Streaming answers, visible reasoning, and a status line while the model is busy ("Model writing · 12 s") |
 | **Editor context** | The open file, cursor line and selection go with your message, shown under it ("📎 a.py · lines 12–20 selected"). Type `@path/file.py` to attach up to 3 files. Secret and out-of-project files are never sent |
-| **Persistent chat** | Close VS Code and the panel and the agent's memory come back, stored only on this machine. "New chat" clears both |
+| **Persistent chat** | Close VS Code and the panel and the agent's memory come back, stored only on this machine. "New chat" clears both. The desktop app keeps several chats per project |
+| **Fallback model** | Optional (`--yedek-model`, `kodAjani.yedekModel` or the desktop settings; off by default). The desktop app also has a one-click Main / Fallback switch per message |
+| **Training data export** | Turn your own successful chats into a `.jsonl` file for fine-tuning (Unsloth / QLoRA): `ajan.py --egitim-verisi out.jsonl`, or a button in the desktop settings. Project paths, user names, e-mails and key patterns are masked |
 | **Thinking level** | How much reasoning models such as gpt-oss do (`kodAjani.dusunmeSeviyesi`, `--dusunme-seviyesi`). The default is recommended: "low" failed on large tasks in our benchmarks |
 
 ## Security model
@@ -151,7 +154,7 @@ One-shot mode: `--gorev "fix the failing tests" --otomatik`. Sandbox: `--korumal
 Download `kod-ajani-<version>.vsix` from the [latest release](https://github.com/cybergah/airgap/releases/latest) and install it:
 
 ```bash
-code --install-extension kod-ajani-0.15.0.vsix --force
+code --install-extension kod-ajani-0.16.0.vsix --force
 ```
 
 The extension ships with the agent inside; you only need Python and Ollama. To build it yourself: `python airgap/kod-ajani/paketle.py` (writes `airgap/dist/`).
@@ -161,9 +164,15 @@ Open a folder and click the `</>` icon in the activity bar. Settings live under 
 **Desktop app (Windows)**
 
 A standalone window with the same agent, no VS Code needed: chat, inline diffs with
-unified/split views, approvals inside each card, one-click undo, `@` file suggestions,
-recent projects and a live Ollama status. It runs on `127.0.0.1` only, every request
-carries a random key, and fonts and icons are bundled: nothing is loaded from the network.
+unified/split views, approvals inside each card, `@` file suggestions, recent projects and a live Ollama status. Also:
+
+- **Several chats per project**, with rename and delete; copy, retry, and "edit and resend" on messages.
+- **File tree and a tabbed read-only viewer** next to the chat; click a file to attach it as `@file`.
+- **Undo per file or per turn**, a review screen with every change since the chat started, and **rewind to any message**
+  (files go back to that point, the agent forgets what came after, your message returns to the input box).
+- Shortcuts: `Esc` stops the agent, `Ctrl+N` new chat, `Ctrl+B` sidebar.
+
+It runs on `127.0.0.1` only, every request carries a random key, and fonts and icons are bundled: nothing is loaded from the network.
 
 **Download [`Airgap.exe`](https://github.com/cybergah/airgap/releases/latest)** and run it: no Python or Node needed, only
 [Ollama](https://ollama.com) and Microsoft Edge (built into Windows 11). Or run it from source:
@@ -200,7 +209,7 @@ Only what *you* see changes. Prompts, tool results and everything else the model
 
 ## Tests
 
-340 unit tests plus VS Code smoke and panel tests run on every push on Windows, Linux and macOS. Real-model benchmarks and the real VS Code window test run locally.
+627 unit tests, 33 desktop UI tests and the VS Code smoke and panel tests run on every push on Windows, Linux and macOS. Real-model benchmarks and the real VS Code window test run locally.
 
 ```bash
 cd kod-ajani && python -B -m unittest discover -p "test_*.py"
@@ -217,9 +226,18 @@ node kod-ajani/vscode-eklenti/test/duman.js
 
 ## Contributing
 
-Bug reports, translations, new benchmark tasks and security findings are all welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md),
-or pick an issue labelled [**good first issue**](https://github.com/cybergah/airgap/labels/good%20first%20issue): most need no
-knowledge of how the agent works. Comment on an issue to claim it.
+Airgap is built by one person so far, and every outside run, report or pull request changes what it can become.
+You do not need to know how the agent works to help:
+
+| Time | How you can help |
+|---|---|
+| 5 min | ⭐ Star the repo and try `Airgap.exe` or the extension. Something confusing or broken? [Open an issue](https://github.com/cybergah/airgap/issues/new): that is a contribution. |
+| 30 min | Run the hard benchmark on **your** GPU and post the numbers ([#16](https://github.com/cybergah/airgap/issues/16)). Results from other cards and other models are what the project lacks most. |
+| 30 min | Try it on **Linux or macOS** with a real model and tell us what happened ([#6](https://github.com/cybergah/airgap/issues/6)). |
+| 1 hour | Translate the comments of one file to English ([#10](https://github.com/cybergah/airgap/issues/10)–[#13](https://github.com/cybergah/airgap/issues/13)), or write the Troubleshooting section ([#7](https://github.com/cybergah/airgap/issues/7)). |
+| An evening | Tree-sitter repo maps for Go, Rust or Java ([#1](https://github.com/cybergah/airgap/issues/1)–[#3](https://github.com/cybergah/airgap/issues/3)), a new benchmark task with hidden tests ([#5](https://github.com/cybergah/airgap/issues/5)), or an A/B measurement of how much of a large file `read_file` should show ([#17](https://github.com/cybergah/airgap/issues/17)). |
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and comment on an issue to claim it. Every merged contribution is credited in the release notes.
 Questions or ideas? Talk to us in **[DevHarbor](https://t.me/devharborhq)**, a developer community on Telegram.
 
 **Beat the command analyzer.** Find a risky command that Airgap does not flag ([#4](https://github.com/cybergah/airgap/issues/4)):

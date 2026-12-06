@@ -47,7 +47,7 @@ BAGLAM_SECENEKLERI = (8192, 16384, 32768)  # ayarlar penceresindeki num_ctx sece
 # sicaklik / tekrar_cezasi: her ajan cagrisinda Modelfile'daki temperature / presence_penalty degerlerini ezer
 # (ajan.VARSAYILAN_ORNEKLEME ile ayni varsayilan; test_ajan denetler). ayarlar.json'dan degistirilir.
 ORNEKLEME_SINIRLARI = {"sicaklik": (0.0, 2.0), "tekrar_cezasi": (-2.0, 2.0)}
-VARSAYILAN_AYAR = {"model": "qwen3.6:35b-a3b", "yedek_model": "qwen3.6-yerel:35b", "gomme": "", "dusunme": "", "baglam_boyutu": 16384, "maks_adim": 40,
+VARSAYILAN_AYAR = {"model": "qwen3.6:35b-a3b", "yedek_model": "", "gomme": "", "dusunme": "", "baglam_boyutu": 32768, "maks_adim": 40,
                    "sicaklik": 0.4, "tekrar_cezasi": 0.5,
                    "harita_butcesi": 1000, "on_doldurma": True, "on_yonlendirici": True,
                    "yonlendirme_kelimeleri": VARSAYILAN_YONLENDIRME_KELIMELERI, "korumali": False, "korumali_imaj": "python:3.13-slim", "dil": "",

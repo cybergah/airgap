@@ -417,9 +417,9 @@ class VarsayilanTesti(unittest.TestCase):
         if "KOD_AJANI_MODEL" not in os.environ:
             self.assertEqual(a.VARSAYILAN_MODEL, "qwen3.6:35b-a3b")
         if "KOD_AJANI_YEDEK_MODEL" not in os.environ:
-            self.assertEqual(a.VARSAYILAN_YEDEK_MODEL, "qwen3.6-yerel:35b")
+            self.assertEqual(a.VARSAYILAN_YEDEK_MODEL, "", "yedek varsayilan kapali: herkeste olmayan bir modele gecilmesin")
         self.assertEqual(u.VARSAYILAN_AYAR["model"], "qwen3.6:35b-a3b")
-        self.assertEqual(u.VARSAYILAN_AYAR["yedek_model"], "qwen3.6-yerel:35b")
+        self.assertEqual(u.VARSAYILAN_AYAR["yedek_model"], "")
 
     def test_ajan_sinifinda_yedek_kendiliginden_acilmaz(self):
         """Olcum betikleri Ajan'i dogrudan kurar; sonuclar eskileriyle karsilastirilabilir kalsin."""
@@ -442,7 +442,9 @@ class MasaustuYedekTesti(unittest.TestCase):
 
     def test_eski_ayar_dosyasina_varsayilan_eklenir(self):
         (self.g / "ayarlar.json").write_text('{"model": "qwen3:8b"}', encoding="utf-8")
-        self.assertEqual(u.ayar_oku()["yedek_model"], "qwen3.6-yerel:35b")
+        self.assertEqual(u.ayar_oku()["yedek_model"], "")
+        (self.g / "ayarlar.json").write_text('{"yedek_model": "qwen3.6-yerel:35b", "ayar_surumu": 4}', encoding="utf-8")
+        self.assertEqual(u.ayar_oku()["yedek_model"], "qwen3.6-yerel:35b", "kullanicinin yazdigi yedek korunur")
 
     def test_ajana_yedek_model_gecirilir(self):
         uyg = u.Uygulama()

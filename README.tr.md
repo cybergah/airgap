@@ -34,13 +34,20 @@ python kod-ajani/paketle.py
 ```
 
 ```bash
-code --install-extension dist/kod-ajani-0.15.0.vsix --force
+code --install-extension dist/kod-ajani-0.16.0.vsix --force
 ```
 
 Sonra bir klasör aç ve soldaki `</>` simgesine bas. Ayarlar: **Airgap** (model, Python komutu, bağlam).
 
 **Masaüstü uygulaması (Windows):** VS Code olmadan, aynı ajanla ayrı bir pencere: sohbet, alt alta / yan yana
-fark görünümü, her kartın içinde onay, tek tıkla geri alma, `@` ile dosya önerisi, son projeler ve canlı Ollama durumu.
+fark görünümü, her kartın içinde onay, `@` ile dosya önerisi, son projeler ve canlı Ollama durumu. Ayrıca:
+
+- **Proje başına birden çok sohbet** (yeniden adlandırma, silme); mesajlarda kopyala, yeniden dene, "düzenle ve yeniden gönder".
+- **Dosya ağacı ve sekmeli salt okunur dosya görüntüleyici**; tıklanan dosya mesaja `@dosya` olarak eklenir.
+- **Dosya bazında ya da tur bazında geri alma**, sohbetin başından beri yapılan bütün değişiklikleri gösteren inceleme ekranı ve
+  **istenen mesaja geri dönme** (dosyalar o ana döner, ajan sonrasını unutur, mesajın düzenlenmek üzere kutuya gelir).
+- Kısayollar: `Esc` ajanı durdurur, `Ctrl+N` yeni sohbet, `Ctrl+B` kenar çubuğu.
+
 Yalnız `127.0.0.1`'de çalışır, her istek rastgele bir anahtar taşır; yazı tipleri ve simgeler programın içindedir,
 ağdan hiçbir şey yüklenmez.
 
@@ -77,7 +84,10 @@ Kod seçip **Ctrl+Alt+K**'ye basınca (veya sağ tık menüsünden) ne değişec
 - Geri alma noktaları (`%LOCALAPPDATA%\kod-ajani`; projenin `.git` klasörüne dokunmaz)
 - Yerel anlamsal proje araması (`.gitignore` dosyaları dizine girmez)
 - Seçili kodu düzenleme (Ctrl+Alt+K)
-- Proje haritası: en önemli tanımlar her turda modele verilir (Aider'in yönteminden uyarlandı). Python için `ast`; JavaScript, TypeScript ve C# için Tree-sitter (kuruluysa); diğer diller için düzenli ifade. Fonksiyonların içindeki yerel tanımlar haritaya girmez. Tree-sitter isteğe bağlıdır, yoksa düzenli ifadeye dönülür:
+- Bağlam sıkıştırma: geçmiş bağlamın %75'ini aşınca eski araç çıktıları tek satırlık özete iner; senin mesajların, plan ve son 6 mesaj korunur.
+- İsteğe bağlı yedek model (`--yedek-model`, `kodAjani.yedekModel` ya da masaüstü ayarları; varsayılan kapalı). Ana model takılınca tur temiz bir özetle yedeğe devredilir.
+- Eğitim verisi dışa aktarma: kendi başarılı sohbetlerin ince ayar için `.jsonl` olur (Unsloth / QLoRA): `ajan.py --egitim-verisi cikti.jsonl` ya da masaüstü ayarlarındaki düğme. Proje yolları, kullanıcı adı, e-postalar ve anahtar desenleri maskelenir.
+- Proje haritası: en önemli tanımlar her turda modele verilir (Aider'in yönteminden uyarlandı). Python için `ast`; JavaScript, TypeScript ve C# için Tree-sitter (kuruluysa); C ve C++ için kapsam izleyen hafif ayrıştırıcı; diğer diller için düzenli ifade. Fonksiyonların içindeki yerel tanımlar haritaya girmez. Tree-sitter isteğe bağlıdır, yoksa düzenli ifadeye dönülür:
 
 ```bash
 python -m pip install tree-sitter tree-sitter-javascript tree-sitter-typescript tree-sitter-c-sharp
@@ -148,7 +158,7 @@ Rapor: [`qwen36-varsayilan.md`](olcum-sonuclari/qwen36-varsayilan.md).
 
 ## Testler
 
-GitHub'a her gönderimde birim testleri ve duman testi otomatik çalışır (`.github/workflows/testler.yml`; Windows, Linux ve macOS). Gerçek modelli ölçümler ve gerçek VS Code testi yalnız yerelde çalışır.
+GitHub'a her gönderimde 627 birim testi, 33 masaüstü arayüz testi ve duman testi otomatik çalışır (`.github/workflows/testler.yml`; Windows, Linux ve macOS). Gerçek modelli ölçümler ve gerçek VS Code testi yalnız yerelde çalışır.
 
 ```bash
 cd kod-ajani && python -B -m unittest discover -p "test_*.py"
@@ -163,3 +173,19 @@ powershell -ExecutionPolicy Bypass -File kod-ajani\vscode-eklenti\test\gercek-ca
 ```
 
 Gerçek modelle ölçüm: `deneme.py` (zor görev), `deneme_geri.py` (geri alma), `deneme_arama.py` ve `deneme_turkce.py` (arama), `deneme_secim.py` (seçili kod), `deneme_harita.py` (haritalı ve haritasız), `deneme_enjeksiyon.py` (dosyadaki kötü niyetli talimatlar).
+
+## Katkı
+
+Airgap şimdiye kadar tek kişiyle geliştirildi; dışarıdan gelen her deneme, rapor ya da PR projenin gideceği yeri değiştirir.
+Ajanın nasıl çalıştığını bilmen gerekmez:
+
+| Süre | Nasıl yardım edebilirsin |
+|---|---|
+| 5 dk | ⭐ Depoya yıldız ver, `Airgap.exe`'yi ya da eklentiyi dene. Kafa karıştıran ya da bozuk bir şey mi var? [Issue aç](https://github.com/cybergah/airgap/issues/new): bu da katkıdır. |
+| 30 dk | Zor ölçümü **kendi** ekran kartında çalıştırıp sonucu yaz ([#16](https://github.com/cybergah/airgap/issues/16)). Projede en çok eksik olan şey başka kartlardan ve başka modellerden sonuçlar. |
+| 30 dk | **Linux ya da macOS**'ta gerçek bir modelle dene ve ne olduğunu anlat ([#6](https://github.com/cybergah/airgap/issues/6)). |
+| 1 saat | Bir dosyanın yorumlarını İngilizceye çevir ([#10](https://github.com/cybergah/airgap/issues/10)–[#13](https://github.com/cybergah/airgap/issues/13)) ya da Sorun Giderme bölümünü yaz ([#7](https://github.com/cybergah/airgap/issues/7)). |
+| Bir akşam | Go, Rust ya da Java için Tree-sitter haritası ([#1](https://github.com/cybergah/airgap/issues/1)–[#3](https://github.com/cybergah/airgap/issues/3)), gizli testli yeni bir ölçüm görevi ([#5](https://github.com/cybergah/airgap/issues/5)) ya da `read_file`'ın büyük dosyada ne kadarını göstermesi gerektiğinin A/B ölçümü ([#17](https://github.com/cybergah/airgap/issues/17)). |
+
+[CONTRIBUTING.md](CONTRIBUTING.md) ile başla, almak istediğin issue'ya yorum yaz. Birleşen her katkı sürüm notunda adınla anılır.
+Soru ya da fikir için Telegram'daki geliştirici topluluğumuz **[DevHarbor](https://t.me/devharborhq)**'a gel.
