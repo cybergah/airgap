@@ -6,8 +6,8 @@ Yerel Ollama modeliyle çalışan, ajan modunda kod asistanı: terminalde ve VS 
 Dosya okur ve düzenler, komut çalıştırır, sonucu kontrol eder. Yazma ve komut için onay ister.
 
 <p align="center">
-  <img src="docs/airgap-desktop.gif" alt="Airgap.exe ile gerçek bir çalışma: gpt-oss:20b başarısız testi çalıştırır, cart.py'yi okur, apply_discount için tek satırlık düzeltme önerir, her adımda onay bekler ve testler geçer" width="100%">
-  <br><sub>Yerel GPU'da <code>gpt-oss:20b</code> ile gerçek bir <code>Airgap.exe</code> çalışması. Her komut ve değişiklik bir insan tarafından onaylandı; yalnız bekleme süresi kısaltıldı.</sub>
+  <img src="docs/airgap-desktop.gif" alt="Airgap.exe 0.16 ile gerçek bir çalışma: cart.py dosya ağacından açılır, qwen3.6:35b-a3b başarısız testi çalıştırır, apply_discount için tek satırlık düzeltme önerir, düzenleme ve her komut için onay bekler, testler geçer ve inceleme ekranı değişikliği gösterir" width="100%">
+  <br><sub>Yerel GPU'da <code>qwen3.6:35b-a3b</code> ile gerçek bir <code>Airgap.exe</code> 0.16 çalışması: dosya ağacı ve görüntüleyici, onaylar, sonra inceleme ekranı. Her düzenleme ve komut onaylandı; yalnız modelin çalışma süresi hızlandırıldı.</sub>
   <br><br><a href="https://github.com/cybergah/airgap/releases/latest"><b>⬇ Airgap.exe'yi indir</b></a>
 </p>
 

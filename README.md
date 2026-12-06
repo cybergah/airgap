@@ -19,8 +19,8 @@ as a Windows app, in VS Code and in your terminal. No cloud, no API keys, no tel
 ---
 
 <p align="center">
-  <img src="docs/airgap-desktop.gif" alt="A real run of Airgap.exe: gpt-oss:20b runs the failing unittest, reads cart.py, proposes a one-line fix to apply_discount, waits for approval each time, and the tests pass" width="100%">
-  <br><sub>A real run of <code>Airgap.exe</code> with <code>gpt-oss:20b</code> on a local GPU. Every command and edit was approved by a human; only the waiting time was shortened.</sub>
+  <img src="docs/airgap-desktop.gif" alt="A real run of Airgap.exe 0.16: cart.py is opened from the file tree, qwen3.6:35b-a3b runs the failing unittest, proposes a one-line fix to apply_discount, waits for approval before the edit and each command, the tests pass, and the review screen shows the change" width="100%">
+  <br><sub>A real run of <code>Airgap.exe</code> 0.16 with <code>qwen3.6:35b-a3b</code> on a local GPU: file tree and viewer, approvals, then the review screen. Every edit and command was approved; only the model's working time was sped up.</sub>
   <br><br><a href="https://github.com/cybergah/airgap/releases/latest"><b>⬇ Download Airgap.exe</b></a> · <a href="#quick-start">VS Code and terminal</a>
 </p>
 
