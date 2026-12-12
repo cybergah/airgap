@@ -238,7 +238,7 @@ You do not need to know how the agent works to help:
 | An evening | Tree-sitter repo maps for Go, Rust or Java ([#1](https://github.com/cybergah/airgap/issues/1)–[#3](https://github.com/cybergah/airgap/issues/3)), a new benchmark task with hidden tests ([#5](https://github.com/cybergah/airgap/issues/5)), or an A/B measurement of how much of a large file `read_file` should show ([#17](https://github.com/cybergah/airgap/issues/17)). |
 
 Start with [CONTRIBUTING.md](CONTRIBUTING.md) and comment on an issue to claim it. Every merged contribution is credited in the release notes.
-Questions or ideas? Talk to us in **[DevHarbor](https://t.me/devharborhq)**, a developer community on Telegram.
+Questions or ideas? Talk to us in **[Cybergah Lab](https://t.me/cybergahlab)** on Telegram (OSINT, security and local AI; mostly Turkish, English welcome).
 
 **Beat the command analyzer.** Find a risky command that Airgap does not flag ([#4](https://github.com/cybergah/airgap/issues/4)):
 it becomes a test case, and your name goes in the list below. Serious sandbox escapes: please report them privately first,
