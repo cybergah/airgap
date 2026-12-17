@@ -11,6 +11,7 @@ as a Windows app, in VS Code and in your terminal. No cloud, no API keys, no tel
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](#quick-start)
 [![Runs on Ollama](https://img.shields.io/badge/runs%20on-Ollama-000000)](https://ollama.com)
 [![100% local](https://img.shields.io/badge/cloud-none-00FF41)](#security-model)
+[![Telegram: Cybergah Lab](https://img.shields.io/badge/Telegram-Cybergah%20Lab-26A5E4?logo=telegram&logoColor=white)](https://t.me/cybergahlab)
 
 [Quick start](#quick-start) · [Security model](#security-model) · [Benchmarks](#benchmarks) · [Contributing](CONTRIBUTING.md) · [Türkçe](README.tr.md)
 
