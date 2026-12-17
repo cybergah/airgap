@@ -2512,7 +2512,7 @@ def _c_islev_imzasi(ifade: str) -> tuple[str, str] | None:
             return None
         sonra = ifade[j + 1:].strip()
         # kalanlar: const, noexcept, override, = 0/default/delete, -> donus, yapici baslatma listesi (: a(1))
-        if sonra and not re.match(r"^(?:(?:const|volatile|noexcept(?:\([^)]*\))?|override|final|&&?|throw\s*\([^)]*\))\s*)*"
+        if sonra and not re.match(r"^(?:(?:const|volatile|noexcept(?:\([^)]*\))?|override|final|&&|&(?!&)|throw\s*\([^)]*\))\s*)*"
                                   r"(?:->\s*[^=:{]+)?\s*(?:=\s*(?:0|default|delete)|:.*)?$", sonra, re.S):
             return None
         on_ek = once.strip()
