@@ -188,4 +188,4 @@ Ajanın nasıl çalıştığını bilmen gerekmez:
 | Bir akşam | Go, Rust ya da Java için Tree-sitter haritası ([#1](https://github.com/cybergah/airgap/issues/1)–[#3](https://github.com/cybergah/airgap/issues/3)), gizli testli yeni bir ölçüm görevi ([#5](https://github.com/cybergah/airgap/issues/5)) ya da `read_file`'ın büyük dosyada ne kadarını göstermesi gerektiğinin A/B ölçümü ([#17](https://github.com/cybergah/airgap/issues/17)). |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) ile başla, almak istediğin issue'ya yorum yaz. Birleşen her katkı sürüm notunda adınla anılır.
-Soru ya da fikir için Telegram'daki geliştirici topluluğumuz **[DevHarbor](https://t.me/devharborhq)**'a gel.
+Soru ya da fikir için Telegram'daki topluluğumuz **[Cybergah Lab](https://t.me/cybergahlab)**'a gel.
