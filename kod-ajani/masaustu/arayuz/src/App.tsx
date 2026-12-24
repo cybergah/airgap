@@ -612,7 +612,7 @@ export function App() {
                       {durumYazisi ?? t("ipucu")}
                     </span>
                     <span className="flex-1" />
-                    <ModelAnahtari secim={etkinSecim(secim, yedekModel)} yedekModel={yedekModel} anaModel={model} degistir={setSecim} t={t} />
+                    {yedekModel && <ModelAnahtari secim={etkinSecim(secim, yedekModel)} yedekModel={yedekModel} anaModel={model} degistir={setSecim} t={t} />}
                     {durum.mesgul ? (
                       <button type="button" onClick={() => void gonder({ tur: "dur" })} className="dugme" title={t("durdurIpucu")}><CircleStop size={15} className="text-sil" />{t("durdur")}<span className="font-mono text-[10px] text-soluk/70">Esc</span></button>
                     ) : (
@@ -659,7 +659,7 @@ function Karsilama({ proje, klasorYok, ornek, t }: { proje: Proje | null; klasor
       {proje ? (
         <>
           <h1 className="mt-10 text-[17px] font-semibold text-parlak">{t("karsilamaBaslik", { ad: proje.ad })}</h1>
-          <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-soluk">{t("karsilamaAlt")}</p>
+          <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-soluk">{t("karsilamaAlt", { ad: proje.ad })}</p>
           <div className="mt-6 grid w-full max-w-2xl gap-2.5 @xl:grid-cols-3">
             {ornekler.map((m, i) => (
               <button

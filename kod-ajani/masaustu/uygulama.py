@@ -116,6 +116,16 @@ def kelimeleri_temizle(liste) -> list[str]:
     return temiz[:500]
 
 
+def varsayilan_calisma_klasoru() -> str:
+    """Hic proje acilmamissa kullanilan klasor: ~/Airgap Projeleri (yoksa olusturulur). Olusturulamazsa ""."""
+    klasor = Path(os.environ.get("AIRGAP_CALISMA_KLASORU") or (Path.home() / "Airgap Projeleri"))
+    try:
+        klasor.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return ""
+    return str(klasor)
+
+
 def ayar_oku() -> dict:
     try:
         kayitli = json.loads(AYAR_DOSYASI.read_text(encoding="utf-8-sig"))  # elle duzenlenip BOM eklenmis olabilir
@@ -1061,6 +1071,9 @@ def main() -> int:
         import ajan
         return ajan.main()
     uyg = Uygulama()
+    if not uyg.klasor and (varsayilan := varsayilan_calisma_klasoru()):
+        # Ilk acilis: klasor sormadan hazir bir calisma klasoruyle dogrudan kod yazmaya baslanir.
+        uyg.klasor_ac(varsayilan, yayinla=False)
     threading.Thread(target=uyg.saglik_denetle, daemon=True).start()
     sunucu = Sunucu(("127.0.0.1", 0), None)
     port = sunucu.server_address[1]

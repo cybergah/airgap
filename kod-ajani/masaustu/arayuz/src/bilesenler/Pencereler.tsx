@@ -79,97 +79,102 @@ export function AyarPenceresi({ ayar, kapat, kaydet, aktarim, disaAktar }: {
           <Etiket ad={t("model")} ipucu={t("modelIpucu")}>
             <input className="girdi font-mono" value={taslak.model} onChange={(e) => alan("model", e.target.value)} />
           </Etiket>
-          <Etiket ad={t("yedekModel")} ipucu={t("yedekModelIpucu")}>
-            <input className="girdi font-mono" value={taslak.yedek_model ?? ""} placeholder={t("kapali")} onChange={(e) => alan("yedek_model", e.target.value)} />
+          <Etiket ad={t("dilAyar")}>
+            <select className="girdi" value={taslak.dil} onChange={(e) => alan("dil", e.target.value)}>
+              <option value="">{t("dilOtomatik")}</option>
+              <option value="tr">Türkçe</option>
+              <option value="en">English</option>
+            </select>
           </Etiket>
-          <div className="grid grid-cols-2 gap-3">
-            <Etiket ad={t("gomme")} ipucu={t("gommeIpucu")}>
-              <input className="girdi font-mono" value={taslak.gomme ?? ""} placeholder="nomic-embed-text" onChange={(e) => alan("gomme", e.target.value)} />
-            </Etiket>
-            <Etiket ad={t("haritaButcesi")} ipucu={t("haritaButcesiIpucu")}>
-              <input className="girdi font-mono" type="number" min={0} step={100} value={taslak.harita_butcesi ?? 1000}
-                onChange={(e) => alan("harita_butcesi", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
-            </Etiket>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Etiket ad={t("dusunme")}>
-              <select className="girdi" value={taslak.dusunme} onChange={(e) => alan("dusunme", e.target.value)}>
-                <option value="">{t("varsayilan")}</option>
-                <option value="kapali">{t("kapali")}</option>
-                <option value="low">{t("dusuk")}</option>
-                <option value="medium">{t("orta")}</option>
-                <option value="high">{t("yuksek")}</option>
-                <option value="uyarlanir">{t("uyarlanir")}</option>
-              </select>
-            </Etiket>
-            <Etiket ad={t("dilAyar")}>
-              <select className="girdi" value={taslak.dil} onChange={(e) => alan("dil", e.target.value)}>
-                <option value="">{t("dilOtomatik")}</option>
-                <option value="tr">Türkçe</option>
-                <option value="en">English</option>
-              </select>
-            </Etiket>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Etiket ad={t("maksAdim")}>
-              <input className="girdi font-mono" type="number" min={1} value={taslak.maks_adim} onChange={(e) => alan("maks_adim", Number(e.target.value) || 1)} />
-            </Etiket>
-            <Etiket ad={t("baglamBoyutu")}>
-              <select className="girdi font-mono" value={taslak.baglam_boyutu} onChange={(e) => alan("baglam_boyutu", Number(e.target.value))}>
-                {baglamSecenekleri(taslak.baglam_boyutu).map((n) => (
-                  <option key={n} value={n}>{n.toLocaleString("en-US")}</option>
-                ))}
-              </select>
-            </Etiket>
-          </div>
-          <span className="-mt-2 block text-xs text-soluk">{t("baglamBoyutuIpucu")}</span>
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-kenar bg-derin/60 p-3 transition hover:border-vurgu/40">
-            <input type="checkbox" className="mt-0.5 accent-[#00ff41]" checked={taslak.on_doldurma ?? true} onChange={(e) => alan("on_doldurma", e.target.checked)} />
-            <span className="text-[13px]">
-              {t("onDoldurma")}
-              <span className="mt-0.5 block text-xs text-soluk">{t("onDoldurmaIpucu")}</span>
-            </span>
-          </label>
-          <div className="rounded-xl border border-kenar bg-derin/60 transition hover:border-vurgu/40">
-            <label className="flex cursor-pointer items-start gap-2.5 p-3">
-              <input type="checkbox" className="mt-0.5 accent-[#00ff41]" checked={taslak.on_yonlendirici ?? true} onChange={(e) => alan("on_yonlendirici", e.target.checked)} />
-              <span className="text-[13px]">
-                {t("onYonlendirici")}
-                <span className="mt-0.5 block text-xs text-soluk">{t("onYonlendiriciIpucu")}</span>
-              </span>
-            </label>
-            {(taslak.on_yonlendirici ?? true) && (
-              <label className="block space-y-1.5 px-3 pb-3">
-                <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-soluk">{t("yonlendirmeKelimeleri")}</span>
-                <textarea className="girdi min-h-24 resize-y font-mono text-[12px]" rows={4} value={kelimeMetni} onChange={(e) => setKelimeMetni(e.target.value)} spellCheck={false} />
-                <span className="block text-xs text-soluk">{t("yonlendirmeKelimeleriIpucu")}</span>
+          <details className="group rounded-xl border border-kenar bg-derin/40">
+            <summary className="cursor-pointer select-none px-3 py-2.5 text-[13px] text-soluk transition hover:text-metin">{t("gelismis")}</summary>
+            <div className="space-y-4 border-t border-kenar-2 p-3">
+              <Etiket ad={t("yedekModel")} ipucu={t("yedekModelIpucu")}>
+                <input className="girdi font-mono" value={taslak.yedek_model ?? ""} placeholder={t("kapali")} onChange={(e) => alan("yedek_model", e.target.value)} />
+              </Etiket>
+              <div className="grid grid-cols-2 gap-3">
+                <Etiket ad={t("gomme")} ipucu={t("gommeIpucu")}>
+                  <input className="girdi font-mono" value={taslak.gomme ?? ""} placeholder="nomic-embed-text" onChange={(e) => alan("gomme", e.target.value)} />
+                </Etiket>
+                <Etiket ad={t("haritaButcesi")} ipucu={t("haritaButcesiIpucu")}>
+                  <input className="girdi font-mono" type="number" min={0} step={100} value={taslak.harita_butcesi ?? 1000}
+                    onChange={(e) => alan("harita_butcesi", Math.max(0, Math.round(Number(e.target.value) || 0)))} />
+                </Etiket>
+              </div>
+              <div>
+                <Etiket ad={t("dusunme")}>
+                  <select className="girdi" value={taslak.dusunme} onChange={(e) => alan("dusunme", e.target.value)}>
+                    <option value="">{t("varsayilan")}</option>
+                    <option value="kapali">{t("kapali")}</option>
+                    <option value="low">{t("dusuk")}</option>
+                    <option value="medium">{t("orta")}</option>
+                    <option value="high">{t("yuksek")}</option>
+                    <option value="uyarlanir">{t("uyarlanir")}</option>
+                  </select>
+                </Etiket>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Etiket ad={t("maksAdim")}>
+                  <input className="girdi font-mono" type="number" min={1} value={taslak.maks_adim} onChange={(e) => alan("maks_adim", Number(e.target.value) || 1)} />
+                </Etiket>
+                <Etiket ad={t("baglamBoyutu")}>
+                  <select className="girdi font-mono" value={taslak.baglam_boyutu} onChange={(e) => alan("baglam_boyutu", Number(e.target.value))}>
+                    {baglamSecenekleri(taslak.baglam_boyutu).map((n) => (
+                      <option key={n} value={n}>{n.toLocaleString("en-US")}</option>
+                    ))}
+                  </select>
+                </Etiket>
+              </div>
+              <span className="-mt-2 block text-xs text-soluk">{t("baglamBoyutuIpucu")}</span>
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-kenar bg-derin/60 p-3 transition hover:border-vurgu/40">
+                <input type="checkbox" className="mt-0.5 accent-[#00ff41]" checked={taslak.on_doldurma ?? true} onChange={(e) => alan("on_doldurma", e.target.checked)} />
+                <span className="text-[13px]">
+                  {t("onDoldurma")}
+                  <span className="mt-0.5 block text-xs text-soluk">{t("onDoldurmaIpucu")}</span>
+                </span>
               </label>
-            )}
-          </div>
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-kenar bg-derin/60 p-3 transition hover:border-vurgu/40">
-            <input type="checkbox" className="mt-0.5 accent-[#00ff41]" checked={taslak.korumali} onChange={(e) => alan("korumali", e.target.checked)} />
-            <span className="text-[13px]">
-              {t("korumali")}
-              <span className="mt-0.5 block text-xs text-soluk">{t("korumaliIpucu")}</span>
-            </span>
-          </label>
-          {taslak.korumali && (
-            <Etiket ad={t("imaj")}>
-              <input className="girdi font-mono" value={taslak.korumali_imaj} onChange={(e) => alan("korumali_imaj", e.target.value)} />
-            </Etiket>
-          )}
-          <div className="space-y-2 rounded-xl border border-kenar bg-derin/60 p-3">
-            <button type="button" className="dugme w-full justify-center" onClick={disaAktar} disabled={aktarimMesgul(aktarim)}>
-              <Download size={15} />{t("egitimAktar")}
-            </button>
-            <span className="block text-xs text-soluk">{t("egitimAktarIpucu")}</span>
-            {aktarim.durum !== "bos" && aktarim.durum !== "iptal" && (
-              <span role="status" className={clsx("block whitespace-pre-wrap break-words text-xs",
-                aktarim.durum === "hata" ? "text-sil" : aktarim.durum === "bitti" ? "text-vurgu" : "text-soluk")}>
-                {"metin" in aktarim ? aktarim.metin : aktarim.durum === "secim" ? t("egitimSecim") : t("egitimCalisiyor")}
-              </span>
-            )}
-          </div>
+              <div className="rounded-xl border border-kenar bg-derin/60 transition hover:border-vurgu/40">
+                <label className="flex cursor-pointer items-start gap-2.5 p-3">
+                  <input type="checkbox" className="mt-0.5 accent-[#00ff41]" checked={taslak.on_yonlendirici ?? true} onChange={(e) => alan("on_yonlendirici", e.target.checked)} />
+                  <span className="text-[13px]">
+                    {t("onYonlendirici")}
+                    <span className="mt-0.5 block text-xs text-soluk">{t("onYonlendiriciIpucu")}</span>
+                  </span>
+                </label>
+                {(taslak.on_yonlendirici ?? true) && (
+                  <label className="block space-y-1.5 px-3 pb-3">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-soluk">{t("yonlendirmeKelimeleri")}</span>
+                    <textarea className="girdi min-h-24 resize-y font-mono text-[12px]" rows={4} value={kelimeMetni} onChange={(e) => setKelimeMetni(e.target.value)} spellCheck={false} />
+                    <span className="block text-xs text-soluk">{t("yonlendirmeKelimeleriIpucu")}</span>
+                  </label>
+                )}
+              </div>
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-kenar bg-derin/60 p-3 transition hover:border-vurgu/40">
+                <input type="checkbox" className="mt-0.5 accent-[#00ff41]" checked={taslak.korumali} onChange={(e) => alan("korumali", e.target.checked)} />
+                <span className="text-[13px]">
+                  {t("korumali")}
+                  <span className="mt-0.5 block text-xs text-soluk">{t("korumaliIpucu")}</span>
+                </span>
+              </label>
+              {taslak.korumali && (
+                <Etiket ad={t("imaj")}>
+                  <input className="girdi font-mono" value={taslak.korumali_imaj} onChange={(e) => alan("korumali_imaj", e.target.value)} />
+                </Etiket>
+              )}
+              <div className="space-y-2 rounded-xl border border-kenar bg-derin/60 p-3">
+                <button type="button" className="dugme w-full justify-center" onClick={disaAktar} disabled={aktarimMesgul(aktarim)}>
+                  <Download size={15} />{t("egitimAktar")}
+                </button>
+                <span className="block text-xs text-soluk">{t("egitimAktarIpucu")}</span>
+                {aktarim.durum !== "bos" && aktarim.durum !== "iptal" && (
+                  <span role="status" className={clsx("block whitespace-pre-wrap break-words text-xs",
+                    aktarim.durum === "hata" ? "text-sil" : aktarim.durum === "bitti" ? "text-vurgu" : "text-soluk")}>
+                    {"metin" in aktarim ? aktarim.metin : aktarim.durum === "secim" ? t("egitimSecim") : t("egitimCalisiyor")}
+                  </span>
+                )}
+              </div>
+            </div>
+          </details>
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" className="dugme" onClick={kapat}>{t("vazgec")}</button>
             <button type="submit" className="dugme-ana">{t("kaydet")}</button>
